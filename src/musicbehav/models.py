@@ -7,8 +7,98 @@ of completed play counts (users x items) and `score(users)` returns float32 scor
 
 from __future__ import annotations
 
+from concurrent.futures import ProcessPoolExecutor
+import multiprocessing as mp
+import tempfile
+from pathlib import Path
+
 import numpy as np
 import scipy.sparse as sp
+
+
+_KNN_WORKER_STATE: dict[str, object] = {}
+
+
+def _fit_knn_block_sparse(
+    Wt: sp.csr_matrix, W_norm: sp.csc_matrix, start: int, stop: int, k_eff: int
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Compute top-k positive cosine neighbours for modelled items `[start, stop)` without densifying."""
+    B = (Wt[start:stop] @ W_norm).tocsr()
+    indptr = B.indptr
+    indices = B.indices
+    data = B.data
+    r_out: list[np.ndarray] = []
+    c_out: list[np.ndarray] = []
+    v_out: list[np.ndarray] = []
+    for local_r in range(stop - start):
+        lo, hi = indptr[local_r], indptr[local_r + 1]
+        if lo == hi:
+            continue
+        cols = indices[lo:hi]
+        vals = data[lo:hi]
+        self_col = start + local_r
+        mask = (cols != self_col) & (vals > 0.0)
+        if not mask.any():
+            continue
+        cols = cols[mask]
+        vals = vals[mask]
+        if vals.size > k_eff:
+            # Exact deterministic tie-breaking by smallest item column index at the k-th boundary
+            thr = -np.partition(-vals, k_eff - 1)[k_eff - 1]
+            above_idx = np.flatnonzero(vals > thr)
+            need = k_eff - above_idx.size
+            if need > 0:
+                tied_idx = np.flatnonzero(vals == thr)
+                if tied_idx.size > need:
+                    pick = np.argpartition(cols[tied_idx], need - 1)[:need]
+                    tied_idx = tied_idx[pick]
+                chosen_idx = np.concatenate([above_idx, tied_idx])
+            else:
+                chosen_idx = above_idx[:k_eff]
+            cols = cols[chosen_idx]
+            vals = vals[chosen_idx]
+        r_out.append(np.full(cols.size, self_col, dtype=np.int32))
+        c_out.append(cols.astype(np.int32, copy=False))
+        v_out.append(vals.astype(np.float32, copy=False))
+    if not r_out:
+        return np.empty(0, dtype=np.int32), np.empty(0, dtype=np.int32), np.empty(0, dtype=np.float32)
+    return np.concatenate(r_out), np.concatenate(c_out), np.concatenate(v_out)
+
+
+def _init_knn_spawn_worker(
+    tmpdir: str, wt_shape: tuple[int, int], wn_shape: tuple[int, int], k_eff: int
+) -> None:
+    p = Path(tmpdir)
+    _KNN_WORKER_STATE["Wt"] = sp.csr_matrix(
+        (
+            np.load(p / "wt_d.npy", mmap_mode="r"),
+            np.load(p / "wt_i.npy", mmap_mode="r"),
+            np.load(p / "wt_p.npy", mmap_mode="r"),
+        ),
+        shape=wt_shape,
+        copy=False,
+    )
+    _KNN_WORKER_STATE["W_norm"] = sp.csc_matrix(
+        (
+            np.load(p / "wn_d.npy", mmap_mode="r"),
+            np.load(p / "wn_i.npy", mmap_mode="r"),
+            np.load(p / "wn_p.npy", mmap_mode="r"),
+        ),
+        shape=wn_shape,
+        copy=False,
+    )
+    _KNN_WORKER_STATE["k_eff"] = k_eff
+
+
+def _knn_spawn_worker(bounds: tuple[int, int]) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    start, stop = bounds
+    return _fit_knn_block_sparse(
+        _KNN_WORKER_STATE["Wt"],  # type: ignore[arg-type]
+        _KNN_WORKER_STATE["W_norm"],  # type: ignore[arg-type]
+        start,
+        stop,
+        int(_KNN_WORKER_STATE["k_eff"]),  # type: ignore[arg-type]
+    )
 
 
 def weight_matrix(X: sp.csr_matrix, how: str = "log") -> sp.csr_matrix:
@@ -106,56 +196,17 @@ class ItemKNN:
     neighbours directly from the sparse CSR product `Wt[start:stop] @ W_norm`.
     """
 
-    def __init__(self, k: int = 100, weighting: str = "log", min_users: int = 5, block: int = 1024):
+    def __init__(self, k: int = 100, weighting: str = "log", min_users: int = 5, block: int = 1024, n_jobs: int = 1):
         self.k = k
         self.weighting = weighting
         self.min_users = min_users
         self.block = block
+        self.n_jobs = max(1, int(n_jobs))
 
     def _fit_block_sparse(
         self, Wt: sp.csr_matrix, W_norm: sp.csc_matrix, start: int, stop: int, k_eff: int
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-        """Compute top-k positive cosine neighbours for modelled items `[start, stop)` without densifying."""
-        B = (Wt[start:stop] @ W_norm).tocsr()
-        indptr = B.indptr
-        indices = B.indices
-        data = B.data
-        r_out: list[np.ndarray] = []
-        c_out: list[np.ndarray] = []
-        v_out: list[np.ndarray] = []
-        for local_r in range(stop - start):
-            lo, hi = indptr[local_r], indptr[local_r + 1]
-            if lo == hi:
-                continue
-            cols = indices[lo:hi]
-            vals = data[lo:hi]
-            self_col = start + local_r
-            mask = (cols != self_col) & (vals > 0.0)
-            if not mask.any():
-                continue
-            cols = cols[mask]
-            vals = vals[mask]
-            if vals.size > k_eff:
-                # Exact deterministic tie-breaking by smallest item column index at the k-th boundary
-                thr = -np.partition(-vals, k_eff - 1)[k_eff - 1]
-                above_idx = np.flatnonzero(vals > thr)
-                need = k_eff - above_idx.size
-                if need > 0:
-                    tied_idx = np.flatnonzero(vals == thr)
-                    if tied_idx.size > need:
-                        pick = np.argpartition(cols[tied_idx], need - 1)[:need]
-                        tied_idx = tied_idx[pick]
-                    chosen_idx = np.concatenate([above_idx, tied_idx])
-                else:
-                    chosen_idx = above_idx[:k_eff]
-                cols = cols[chosen_idx]
-                vals = vals[chosen_idx]
-            r_out.append(np.full(cols.size, self_col, dtype=np.int32))
-            c_out.append(cols.astype(np.int32, copy=False))
-            v_out.append(vals.astype(np.float32, copy=False))
-        if not r_out:
-            return np.empty(0, dtype=np.int32), np.empty(0, dtype=np.int32), np.empty(0, dtype=np.float32)
-        return np.concatenate(r_out), np.concatenate(c_out), np.concatenate(v_out)
+        return _fit_knn_block_sparse(Wt, W_norm, start, stop, k_eff)
 
     def fit(self, X: sp.csr_matrix) -> "ItemKNN":
         self.n_items = X.shape[1]
@@ -175,14 +226,39 @@ class ItemKNN:
         Wt = W_norm.T.tocsr()
 
         k_eff = min(self.k, m - 1)
+        bounds = [(start, min(start + self.block, m)) for start in range(0, m, self.block)]
         rows, cols, vals = [], [], []
-        for start in range(0, m, self.block):
-            stop = min(start + self.block, m)
-            rb, cb, vb = self._fit_block_sparse(Wt, W_norm, start, stop, k_eff)
-            if rb.size:
-                rows.append(rb)
-                cols.append(cb)
-                vals.append(vb)
+
+        if self.n_jobs > 1 and len(bounds) > 1:
+            # Use `spawn` + read-only memmap to avoid CUDA/Polars multi-thread fork deadlocks and RAM duplication
+            with tempfile.TemporaryDirectory(prefix="itemknn_") as td:
+                p = Path(td)
+                np.save(p / "wt_d.npy", Wt.data)
+                np.save(p / "wt_i.npy", Wt.indices)
+                np.save(p / "wt_p.npy", Wt.indptr)
+                np.save(p / "wn_d.npy", W_norm.data)
+                np.save(p / "wn_i.npy", W_norm.indices)
+                np.save(p / "wn_p.npy", W_norm.indptr)
+                ctx = mp.get_context("spawn")
+                with ProcessPoolExecutor(
+                    max_workers=min(self.n_jobs, len(bounds)),
+                    mp_context=ctx,
+                    initializer=_init_knn_spawn_worker,
+                    initargs=(td, Wt.shape, W_norm.shape, k_eff),
+                ) as ex:
+                    # Collect strictly in block index order so S is bit-identical to n_jobs=1
+                    for rb, cb, vb in ex.map(_knn_spawn_worker, bounds):
+                        if rb.size:
+                            rows.append(rb)
+                            cols.append(cb)
+                            vals.append(vb)
+        else:
+            for start, stop in bounds:
+                rb, cb, vb = _fit_knn_block_sparse(Wt, W_norm, start, stop, k_eff)
+                if rb.size:
+                    rows.append(rb)
+                    cols.append(cb)
+                    vals.append(vb)
 
         if rows:
             r_all = self.items[np.concatenate(rows)]

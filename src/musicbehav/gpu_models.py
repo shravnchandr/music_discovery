@@ -86,7 +86,7 @@ class TorchALS:
         weighting: str = "log",
         min_users: int = 5,
         seed: int = 0,
-        chunk_nnz: int = 4_000_000,
+        chunk_nnz: int = 1_000_000,
         device: str | None = None,
     ):
         self.factors = factors
@@ -102,38 +102,45 @@ class TorchALS:
 
     def _cg_half_step(
         self,
-        rows_np: np.ndarray,
-        cols_np: np.ndarray,
-        w_np: np.ndarray,
-        rhs_rows_np: np.ndarray,
-        rhs_cols_np: np.ndarray,
-        rhs_w_np: np.ndarray,
-        has_obs_np: np.ndarray,
+        rows_g: torch.Tensor,
+        cols_g: torch.Tensor,
+        w_g: torch.Tensor,
+        rhs_rows_g: torch.Tensor,
+        rhs_cols_g: torch.Tensor,
+        rhs_w_g: torch.Tensor | None,
+        has_obs: torch.Tensor,
         X_cur: torch.Tensor,
         Y: torch.Tensor,
     ) -> torch.Tensor:
-        """Solve `(Y^T Y + reg*I + Y^T (C_u - I) Y) x_u = Y^T C_u p_u` on GPU via chunked batched CG."""
+        """Solve `(Y^T Y + reg*I + Y^T (C_u - I) Y) x_u = Y^T C_u p_u` on GPU via chunked batched CG.
+
+        Edge tensors (`rows_g`, `cols_g`, `w_g`) stay resident on GPU across iterations to avoid
+        repeated host->device PCIe copies. When `rhs_w_g is None` (standard ALS without `X_neg`),
+        the RHS weights are `w_g + 1.0` on the identical edge list.
+        """
         dev = Y.device
         f = Y.shape[1]
         n_rows = X_cur.shape[0]
         # Compute Y^T Y + reg*I in float64 for numerical stability, then cast to float32
-        YtY_reg = (Y.to(torch.float64).T @ Y.to(torch.float64) + self.reg * torch.eye(f, dtype=torch.float64, device=dev)).to(torch.float32)
+        YtY_reg = (
+            Y.to(torch.float64).T @ Y.to(torch.float64)
+            + self.reg * torch.eye(f, dtype=torch.float64, device=dev)
+        ).to(torch.float32)
 
         # RHS: B[u] = sum_{i in pos_u} (1 + w_pos_ui) * Y[i]
         B = torch.zeros((n_rows, f), dtype=torch.float32, device=dev)
-        n_rhs = rhs_w_np.size
+        n_rhs = int(rhs_rows_g.numel())
         for s in range(0, n_rhs, self.chunk_nnz):
             e = min(s + self.chunk_nnz, n_rhs)
-            r_t = torch.from_numpy(rhs_rows_np[s:e]).to(dev, dtype=torch.long)
-            c_t = torch.from_numpy(rhs_cols_np[s:e]).to(dev, dtype=torch.long)
-            w_t = torch.from_numpy(rhs_w_np[s:e]).to(dev, dtype=torch.float32)
+            r_t = rhs_rows_g[s:e].to(torch.long)
+            c_t = rhs_cols_g[s:e].to(torch.long)
+            w_t = (w_g[s:e] + 1.0) if rhs_w_g is None else rhs_w_g[s:e]
             B.index_add_(0, r_t, Y[c_t] * w_t.unsqueeze(1))
 
-        has_obs = torch.from_numpy(has_obs_np).to(dev)
         X = X_cur.clone()
         X[~has_obs] = 0.0
 
-        nnz = w_np.size
+        nnz = int(w_g.numel())
 
         def apply_A(V: torch.Tensor) -> torch.Tensor:
             out = V @ YtY_reg
@@ -141,9 +148,9 @@ class TorchALS:
                 return out
             for s in range(0, nnz, self.chunk_nnz):
                 e = min(s + self.chunk_nnz, nnz)
-                r_t = torch.from_numpy(rows_np[s:e]).to(dev, dtype=torch.long)
-                c_t = torch.from_numpy(cols_np[s:e]).to(dev, dtype=torch.long)
-                w_t = torch.from_numpy(w_np[s:e]).to(dev, dtype=torch.float32)
+                r_t = rows_g[s:e].to(torch.long)
+                c_t = cols_g[s:e].to(torch.long)
+                w_t = w_g[s:e]
                 Y_c = Y[c_t]
                 dots = (V[r_t] * Y_c).sum(dim=1) * w_t
                 out.index_add_(0, r_t, Y_c * dots.unsqueeze(1))
@@ -159,7 +166,11 @@ class TorchALS:
                 break
             AP = apply_A(P)
             pAp = (P * AP).sum(dim=1)
-            step = torch.where((rs_old > 1e-12) & (pAp > 1e-12), rs_old / torch.clamp(pAp, min=1e-12), torch.zeros_like(rs_old))
+            step = torch.where(
+                (rs_old > 1e-12) & (pAp > 1e-12),
+                rs_old / torch.clamp(pAp, min=1e-12),
+                torch.zeros_like(rs_old),
+            )
             X.add_(P * step.unsqueeze(1))
             R_res.sub_(AP * step.unsqueeze(1))
             R_res[~has_obs] = 0.0
@@ -191,31 +202,55 @@ class TorchALS:
 
         W_tot, W_rhs = _build_combined_weights(X_pos, X_neg, self.alpha, self.weighting, self.items)
         Wt_tot = W_tot.T.tocsr()
-        Wt_rhs = W_rhs.T.tocsr()
+        has_separate_rhs = X_neg is not None
+        Wt_rhs = W_rhs.T.tocsr() if has_separate_rhs else None
 
         u_rows = np.repeat(np.arange(n_users, dtype=np.int32), np.diff(W_tot.indptr))
-        u_rhs_rows = np.repeat(np.arange(n_users, dtype=np.int32), np.diff(W_rhs.indptr))
         u_has_obs = np.diff(W_tot.indptr) > 0
-
         i_rows = np.repeat(np.arange(m, dtype=np.int32), np.diff(Wt_tot.indptr))
-        i_rhs_rows = np.repeat(np.arange(m, dtype=np.int32), np.diff(Wt_rhs.indptr))
         i_has_obs = np.diff(Wt_tot.indptr) > 0
 
         dev = torch.device(self.device)
         U = torch.from_numpy(U_init).to(dev)
         V = torch.from_numpy(V_init).to(dev)
 
-        with torch.no_grad():
-            for _ in range(self.iterations):
-                U = self._cg_half_step(
-                    u_rows, W_tot.indices, W_tot.data, u_rhs_rows, W_rhs.indices, W_rhs.data, u_has_obs, U, V
-                )
-                V = self._cg_half_step(
-                    i_rows, Wt_tot.indices, Wt_tot.data, i_rhs_rows, Wt_rhs.indices, Wt_rhs.data, i_has_obs, V, U
-                )
+        # Transfer edge tensors to GPU ONCE (int32 indices + float32 weights)
+        u_rows_g = torch.from_numpy(u_rows).to(dev, dtype=torch.int32)
+        u_cols_g = torch.from_numpy(np.asarray(W_tot.indices, dtype=np.int32)).to(dev, dtype=torch.int32)
+        u_w_g = torch.from_numpy(np.asarray(W_tot.data, dtype=np.float32)).to(dev, dtype=torch.float32)
+        u_obs_g = torch.from_numpy(u_has_obs).to(dev)
 
-        self.user_factors = U.cpu().numpy()
-        self.item_factors = V.cpu().numpy()
+        i_rows_g = torch.from_numpy(i_rows).to(dev, dtype=torch.int32)
+        i_cols_g = torch.from_numpy(np.asarray(Wt_tot.indices, dtype=np.int32)).to(dev, dtype=torch.int32)
+        i_w_g = torch.from_numpy(np.asarray(Wt_tot.data, dtype=np.float32)).to(dev, dtype=torch.float32)
+        i_obs_g = torch.from_numpy(i_has_obs).to(dev)
+
+        if has_separate_rhs:
+            u_rhs_rows = np.repeat(np.arange(n_users, dtype=np.int32), np.diff(W_rhs.indptr))
+            i_rhs_rows = np.repeat(np.arange(m, dtype=np.int32), np.diff(Wt_rhs.indptr))
+            u_rhs_rows_g = torch.from_numpy(u_rhs_rows).to(dev, dtype=torch.int32)
+            u_rhs_cols_g = torch.from_numpy(np.asarray(W_rhs.indices, dtype=np.int32)).to(dev, dtype=torch.int32)
+            u_rhs_w_g: torch.Tensor | None = torch.from_numpy(np.asarray(W_rhs.data, dtype=np.float32)).to(dev, dtype=torch.float32)
+            i_rhs_rows_g = torch.from_numpy(i_rhs_rows).to(dev, dtype=torch.int32)
+            i_rhs_cols_g = torch.from_numpy(np.asarray(Wt_rhs.indices, dtype=np.int32)).to(dev, dtype=torch.int32)
+            i_rhs_w_g: torch.Tensor | None = torch.from_numpy(np.asarray(Wt_rhs.data, dtype=np.float32)).to(dev, dtype=torch.float32)
+        else:
+            u_rhs_rows_g, u_rhs_cols_g, u_rhs_w_g = u_rows_g, u_cols_g, None
+            i_rhs_rows_g, i_rhs_cols_g, i_rhs_w_g = i_rows_g, i_cols_g, None
+
+        try:
+            with torch.no_grad():
+                for _ in range(self.iterations):
+                    U = self._cg_half_step(u_rows_g, u_cols_g, u_w_g, u_rhs_rows_g, u_rhs_cols_g, u_rhs_w_g, u_obs_g, U, V)
+                    V = self._cg_half_step(i_rows_g, i_cols_g, i_w_g, i_rhs_rows_g, i_rhs_cols_g, i_rhs_w_g, i_obs_g, V, U)
+
+            self.user_factors = U.cpu().numpy()
+            self.item_factors = V.cpu().numpy()
+        finally:
+            del U, V, u_rows_g, u_cols_g, u_w_g, u_obs_g, i_rows_g, i_cols_g, i_w_g, i_obs_g
+            del u_rhs_rows_g, u_rhs_cols_g, u_rhs_w_g, i_rhs_rows_g, i_rhs_cols_g, i_rhs_w_g
+            if dev.type == "cuda":
+                torch.cuda.empty_cache()
         return self
 
     def score(self, users: np.ndarray) -> np.ndarray:

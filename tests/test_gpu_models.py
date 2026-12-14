@@ -167,3 +167,33 @@ def test_itemknn_exact_tie_breaking_is_deterministic():
     assert np.array_equal(knn_b2.S.indptr, knn_b8.S.indptr)
     assert np.array_equal(knn_b2.S.indices, knn_b8.S.indices)
     assert np.array_equal(knn_b2.S.data, knn_b8.S.data)
+
+
+def test_torch_als_chunking_invariance():
+    """Verify GPU-resident edge chunking (chunk_nnz=17 vs 10_000) is invariant for ALS and WRMF-NR."""
+    rng = np.random.default_rng(31)
+    X_pos = sp.csr_matrix(rng.poisson(0.5, size=(32, 26)).astype(np.float32))
+    X_neg = sp.csr_matrix((rng.random((32, 26)) < 0.25).astype(np.float32) * 1.5)
+
+    for neg in (None, X_neg):
+        m_big = gpu_models.TorchALS(
+            factors=10, alpha=4.0, reg=10.0, iterations=6, cg_steps=5, min_users=2, seed=3, chunk_nnz=10_000, device="cpu"
+        ).fit(X_pos, X_neg=neg)
+        m_small = gpu_models.TorchALS(
+            factors=10, alpha=4.0, reg=10.0, iterations=6, cg_steps=5, min_users=2, seed=3, chunk_nnz=17, device="cpu"
+        ).fit(X_pos, X_neg=neg)
+        assert np.allclose(m_big.user_factors, m_small.user_factors, atol=1e-5)
+        assert np.allclose(m_big.item_factors, m_small.item_factors, atol=1e-5)
+
+
+def test_itemknn_multiprocess_bit_identical():
+    """Verify spawn+memmap multiprocess ItemKNN (n_jobs=2) is bit-identical to serial (n_jobs=1) even with exact ties."""
+    rows = [0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2, 2]
+    cols = [0, 0, 1, 1, 2, 3, 4, 5, 6, 7, 2, 3, 4, 5, 6, 7]
+    X = sp.csr_matrix((np.ones(len(rows), dtype=np.float32), (rows, cols)), shape=(4, 8))
+
+    knn_s = models.ItemKNN(k=3, weighting="binary", min_users=2, block=2, n_jobs=1).fit(X)
+    knn_p = models.ItemKNN(k=3, weighting="binary", min_users=2, block=2, n_jobs=2).fit(X)
+    assert np.array_equal(knn_s.S.indptr, knn_p.S.indptr)
+    assert np.array_equal(knn_s.S.indices, knn_p.S.indices)
+    assert np.array_equal(knn_s.S.data, knn_p.S.data)
