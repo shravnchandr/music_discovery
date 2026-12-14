@@ -367,3 +367,26 @@ E04's 50M settings and 28-day popularity bar do **not** carry over. Re-tune from
     - **Secondary within-family claim (Holm-corrected):** The non-winning skip-aware family's validation-best arm is evaluated on `test_sp` strictly as a **secondary within-family claim** against its own family's Tier 1 & Tier 2 comparators, using Holm-Bonferroni correction across the two families ($\alpha/2 = 0.025$ for the smaller p-value, $\alpha = 0.05$ for the larger; equivalently 97.5% CI for the tighter bound), and does **not** grant a second chance at overall GO.
     - **Required stratifications & diagnostics:** Report equal-weight per-user paired CIs overall, by **C1 clean vs. rec-seeded artist**, by **Pool 1 / Pool 2 / Pool 3**, and with **all-users secondary** plus **exposure-conditioned skip & overlap diagnostics** by `is_organic`.
 - **E06b (GPU From-Scratch SASRec on Yambda-500M):** Deferred to a separate pre-registration (with its own architecture, sequence length, sweep grid, seeds, and selection rule) after E06a concludes.
+
+### Step 0 Feasibility & GPU Timing Results (`notebooks/06_500m_feasibility_and_gpu_timing.ipynb`, Kaggle 2× Tesla T4, 15.0 min)
+- **Environment & live equivalence:** PyTorch `2.11.0+cu130`, CUDA `13.0`, `2× Tesla T4` (16 GB VRAM each), cache at `/tmp/yambda_cache` (output dir `72 KB`, zero leak). Live CPU `models.ALS` vs CUDA `TorchALS` synthetic equivalence: `max|dU| = 4.77e-07`, `max|dV| = 7.45e-07`, `max|dScore| = 2.38e-07` (**PASSED**).
+- **Yambda-500M scale & 50M overlap:** `480,255,564` events, `100,000` users, `3,004,578` items, `0..26,000,000 s` (`300.9 days`, `diff_gcd = 5`). **100.00% of Yambda-50M users (`10,000 / 10,000`) are a strict subset of Yambda-500M (`10.00%`)**, validating the mandatory 50M-user exclusion.
+- **Streaming split (`standard_splits_lazy`, `94.6s`, peak RSS `5.33 GB`) & reachability:**
+  - `val_sp`: `train_comp.nnz = 80,646,862`; Track A users = `62,269` all / **`56,040` confirmatory (non-50M)** (exact `6,229` excluded).
+  - `test_sp`: `train_comp.nnz = 86,006,021`; Track A users = `69,442` all / **`62,448` confirmatory (non-50M)** (exact `6,994` excluded).
+  - Reachability & ItemKNN unbiased 512-item sparse-block feasibility on `val_sp` (`k = 100`):
+
+| `min_users` | `val` modelled items | `val` / `test` Track A reachability | 512-row block (+topk) | Mean row `nnz` | Est. full CPU fit | Est. `S` RAM | Peak RSS |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| `>= 5` | `550,457` (18.9%) | **87.41% / 87.98%** | `3.72s` | `48,206` | `66.6 min` | `0.44 GB` | `5.60 GB` |
+| `>= 10` | `373,609` (12.9%) | 84.94% / 85.61% | `4.13s` | `62,393` | `50.2 min` | `0.30 GB` | `5.64 GB` |
+| `>= 20` | `253,844` (8.7%) | 81.78% / 82.48% | `4.91s` | `70,997` | `40.5 min` | `0.20 GB` | `5.65 GB` |
+| `>= 50` | `150,097` (5.2%) | 76.36% / 77.11% | `4.68s` | `73,739` | `22.9 min` | `0.12 GB` | `5.61 GB` |
+
+- **Fixed `min_users` decision for E04b & E06a:** Lock **`min_users = 5`** (matches E04, highest reachability at `87.98%`, tiny `5.60 GB` RSS / `0.44 GB` `S`, and `ItemKNN` only fits once per split; block loop can also be threaded on 4 vCPUs).
+- **GPU `TorchALS` & profile timing on 500M `val_sp` (`min_users = 5`, `m = 550,457`, `n = 56,040` confirmatory):**
+  - `decayed_profile_lazy(hl=7d)`: **`28.5s`** (RSS `5.59 GB`).
+  - `Popularity(28d)` (`recommend_fast`): **`13.3s`**; `val_sp` Recall@20 = `0.02605 ± 0.00078`, NDCG@20 = `0.02503`.
+  - `TorchALS(f=64, α=10, reg=50, seed=0)`: fit `229.1s` (`3.8 min`), `recommend_gpu` `12.7s`, peak VRAM `4.45 GB`, RSS `3.90 GB`; val Recall@20 = `0.02649` (vs Pop28 `+0.00044 [−0.00046, +0.00128]`, half-width `±0.00087`), NDCG@20 = `0.02367` (`−0.00136`).
+  - `TorchALS(f=128, α=10, reg=50, seed=0)`: fit `329.1s` (`5.5 min`), `recommend_gpu` `12.4s`, peak VRAM `8.54 GB`, RSS `4.10 GB`; val Recall@20 = `0.02811` (vs Pop28 `+0.00206 [+0.00115, +0.00300]`, half-width `±0.00092`), NDCG@20 = `0.02499` (`−0.00003 [−0.00085, +0.00078]`).
+  - **Empirical power confirmed:** paired 95% CI half-width on `val_sp` is **`±0.00087–0.00092`** (even narrower on `test_sp` with `62,448` users and between correlated models), confirming Yambda-500M solves E04's power bottleneck. *(Note: `TorchALS` currently copies sparse edge indices host→GPU on every CG step; keeping `int32` indices GPU-resident (~1 GB VRAM) and/or using both T4s will speed up E04b/E06a fits substantially while preserving exact numerical equivalence.)*
