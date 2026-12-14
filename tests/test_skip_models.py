@@ -304,3 +304,63 @@ def test_exposure_conditioned_skip_metrics_exact():
     assert np.isclose(m["cond_skip_rate"][0], 0.5)
     assert np.isclose(m["cond_skip_rate"][1], 1.0)
     assert np.isnan(m["cond_skip_rate"][2])
+
+
+def test_extract_itemknn_candidates_pool3_scores_match_dense_exactly():
+    """Regression test for SciPy unsorted CSR product indices: every unioned Pool 3 score must match dense (W_pos - beta*W_neg) @ S."""
+    ev, am, _ = data.make_synthetic_yambda(n_users=50, n_items=120, n_artists=20, days=90, seed=29)
+    _, sp_l = benchmark.standard_splits_lazy(ev.lazy(), window_days=14, gap_sec=1800)
+    eval_u = sp_l.users_org_new
+
+    pools1 = skip_models.track_a_pools_lazy(ev.lazy(), am.lazy(), sp_l, eval_u, n_shards=1)
+    pools4 = skip_models.track_a_pools_lazy(ev.lazy(), am.lazy(), sp_l, eval_u, n_shards=4)
+    # Sharded vs unsharded track_a_pools_lazy must match identically
+    assert (pools1.user_heard_tracks - pools4.user_heard_tracks).nnz == 0
+    assert (pools1.user_known_artists - pools4.user_known_artists).nnz == 0
+    assert (pools1.eval_pool1 - pools4.eval_pool1).nnz == 0
+    assert (pools1.eval_pool2 - pools4.eval_pool2).nnz == 0
+    assert (pools1.eval_pool3 - pools4.eval_pool3).nnz == 0
+    assert (pools1.eval_clean - pools4.eval_clean).nnz == 0
+    assert (pools1.eval_rec_seeded - pools4.eval_rec_seeded).nnz == 0
+
+    mats, _ = skip_models.skip_matrices_lazy(ev.lazy(), sp_l, half_life_days=7.0, n_shards=2)
+    knn = models.ItemKNN(k=25, weighting="log", min_users=2).fit(sp_l.train_comp)
+
+    beta = 0.5
+    cands = skip_models.extract_itemknn_candidates(
+        knn,
+        eval_u,
+        pos_profile=sp_l.train_comp,
+        pools=pools4,
+        neg_profile=mats["uniform"],
+        beta=beta,
+        exclude=sp_l.train_comp,
+        top_c=10,  # small top_c forces many non-zero (positive & negative) Pool 3 tracks to be unioned via searchsorted
+        tie_seed=7,
+    )
+
+    # Dense ground-truth signed scores (W_pos - beta * W_neg) @ S
+    W_pos = models.weight_matrix(sp_l.train_comp, "log")
+    W_neg = models.weight_matrix(mats["uniform"], "log")
+    dense_ref = ((W_pos[eval_u] - np.float32(beta) * W_neg[eval_u]) @ knn.S).toarray()
+
+    n_unioned_nonzero_p3 = 0
+    n_unioned_neg_p3 = 0
+    for idx in range(eval_u.size):
+        lo, hi = int(cands.indptr[idx]), int(cands.indptr[idx + 1])
+        c_it = cands.items[lo:hi]
+        c_sc = cands.scores[lo:hi]
+        c_pl = cands.pool_id[lo:hi]
+        ref_sc = dense_ref[idx, c_it]
+        assert np.allclose(c_sc, ref_sc, atol=1e-5), f"User {idx} mismatch: max diff {np.max(np.abs(c_sc - ref_sc))}"
+        # Count Pool 3 items unioned beyond top_c=10 that carry genuinely non-zero / negative scores
+        if hi - lo > 10:
+            extra_sc = c_sc[10:]
+            extra_pl = c_pl[10:]
+            assert (extra_pl == 3).all()
+            n_unioned_nonzero_p3 += int((np.abs(extra_sc) > 1e-4).sum())
+            n_unioned_neg_p3 += int((extra_sc < -1e-4).sum())
+
+    # Confirm the regression test actually exercised non-zero & negative unioned Pool 3 tracks!
+    assert n_unioned_nonzero_p3 > 20
+    assert n_unioned_neg_p3 > 5

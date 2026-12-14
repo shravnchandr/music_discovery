@@ -188,25 +188,7 @@ def skip_matrices_lazy(
             )
         )
 
-        # Diagnostics in a tiny single-row aggregation over this shard
-        d_row = (
-            sk_s.select(
-                n_1_49=pl.col("is_1_49").sum().cast(pl.Int64),
-                n_1_49_gt001=(pl.col("is_1_49") & (pl.col("dec") > 0.01)).sum().cast(pl.Int64),
-                n_zero=pl.col("is_zero").sum().cast(pl.Int64),
-                n_zero_gt001=(pl.col("is_zero") & (pl.col("dec") > 0.01)).sum().cast(pl.Int64),
-                n_miss_len=(pl.col("is_1_49") & (~pl.col("has_len"))).sum().cast(pl.Int64),
-            )
-            .collect()
-            .row(0, named=True)
-        )
-        tot_skip_1_49 += int(d_row["n_1_49"] or 0)
-        tot_skip_gt_001 += int(d_row["n_1_49_gt001"] or 0)
-        tot_zero += int(d_row["n_zero"] or 0)
-        tot_zero_gt_001 += int(d_row["n_zero_gt001"] or 0)
-        tot_missing_len += int(d_row["n_miss_len"] or 0)
-
-        # Build per-event weighted expressions (~6 columns total)
+        # Build per-event weighted expressions (~6 columns + 5 tiny diagnostic counts) in ONE scan per shard
         valid_skip = pl.col("is_1_49") & pl.col("has_len")
         is_unseen = ~pl.col("is_fam")
         is_rec = pl.col("is_organic") == 0
@@ -223,6 +205,11 @@ def skip_matrices_lazy(
             pl.when(pl.col("is_1_49")).then(pl.col("dec")).otherwise(0.0).sum().cast(pl.Float32).alias("uniform"),
             pl.when(pl.col("is_zero")).then(pl.col("dec")).otherwise(0.0).sum().cast(pl.Float32).alias("zero_only"),
             pl.col("is_1_49").any().alias("any_skip_1_49"),
+            pl.col("is_1_49").sum().cast(pl.UInt32).alias("_n_1_49"),
+            (pl.col("is_1_49") & (pl.col("dec") > 0.01)).sum().cast(pl.UInt32).alias("_n_1_49_gt001"),
+            pl.col("is_zero").sum().cast(pl.UInt32).alias("_n_zero"),
+            (pl.col("is_zero") & (pl.col("dec") > 0.01)).sum().cast(pl.UInt32).alias("_n_zero_gt001"),
+            (pl.col("is_1_49") & (~pl.col("has_len"))).sum().cast(pl.UInt32).alias("_n_miss_len"),
         ]
         for pname, cfg in preset_map.items():
             w_ev = (
@@ -240,6 +227,12 @@ def skip_matrices_lazy(
 
         agg = sk_s.group_by(["uid", "item_id"]).agg(agg_exprs).collect()
         if agg.height:
+            tot_skip_1_49 += int(agg["_n_1_49"].sum())
+            tot_skip_gt_001 += int(agg["_n_1_49_gt001"].sum())
+            tot_zero += int(agg["_n_zero"].sum())
+            tot_zero_gt_001 += int(agg["_n_zero_gt001"].sum())
+            tot_missing_len += int(agg["_n_miss_len"].sum())
+
             u_idx = np.searchsorted(split.user_ids, agg["uid"].to_numpy()).astype(np.int32)
             i_idx = np.searchsorted(split.item_ids, agg["item_id"].to_numpy()).astype(np.int32)
 
@@ -323,6 +316,8 @@ def track_a_pools_lazy(
     artist_map_lf: pl.LazyFrame,
     split: Split,
     eval_users: np.ndarray,
+    *,
+    n_shards: int = 1,
 ) -> PoolContext:
     """Build causal Pool 1/2/3 lookups and disjoint C1/Pool target strata for `eval_users` on Yambda-500M.
 
@@ -331,8 +326,12 @@ def track_a_pools_lazy(
     - Pool 2: not Pool 3, AND artist had `>= 1` training completion (`>= 50%`).
     - Pool 1: all other candidates (new artist or unmapped artist).
     - C1 `rec_seeded`: prior rec listen (`is_organic == 0`) on the track OR on the track's artist.
+
+    Uses `n_shards` UID-partitioned shards so Polars never builds a giant 62k-user `(uid, item_id)`
+    hash table in RAM at once on 500M.
     """
     eval_users = np.asarray(eval_users, dtype=np.int32)
+    n_shards = max(1, int(n_shards))
     shape = (split.n_users, split.n_items)
 
     # Deduplicated item -> artist map restricted to split.item_ids
@@ -353,47 +352,11 @@ def track_a_pools_lazy(
         {"item_id": split.item_ids[item_artist >= 0], "a": item_artist[item_artist >= 0]}
     ).lazy()
 
-    eval_uids_lf = pl.DataFrame({"uid": split.user_ids[eval_users]}).lazy()
-    tr_ev = (
-        multi_event_lf.filter((pl.col("event_type") == "listen") & (pl.col("timestamp") < split.train_end))
-        .join(eval_uids_lf, on="uid", how="semi")
-        .select("uid", "item_id", "is_organic", "played_ratio_pct")
-    )
-
-    # 1. Prior track-level listens (< train_end) for Pool 3 & C1 same-track rec flag
-    tr_track = (
-        tr_ev.group_by(["uid", "item_id"])
-        .agg(
-            had_comp=(pl.col("played_ratio_pct") >= COMPLETE_PCT).any(),
-            had_rec_track=(pl.col("is_organic") == 0).any(),
-        )
-        .collect()
-    )
-    heard_only = tr_track.filter(~pl.col("had_comp"))
-    u_h = np.searchsorted(split.user_ids, heard_only["uid"].to_numpy()).astype(np.int32)
-    i_h = np.searchsorted(split.item_ids, heard_only["item_id"].to_numpy()).astype(np.int32)
-    user_heard_tracks = _csr_from_pairs(u_h, i_h, shape, binary=True)
-
-    # 2. Prior artist-level completions & rec exposures (< train_end) for Pool 2 & C1
-    tr_artist = (
-        tr_ev.join(am_join, on="item_id", how="inner")
-        .group_by(["uid", "a"])
-        .agg(
-            had_artist_comp=(pl.col("played_ratio_pct") >= COMPLETE_PCT).any(),
-            had_rec_artist=(pl.col("is_organic") == 0).any(),
-        )
-        .collect()
-    )
-    known_art = tr_artist.filter(pl.col("had_artist_comp"))
-    u_ka = np.searchsorted(split.user_ids, known_art["uid"].to_numpy()).astype(np.int32)
-    a_ka = known_art["a"].to_numpy().astype(np.int32)
-    user_known_artists = _csr_from_pairs(u_ka, a_ka, (split.n_users, max(1, n_artists)), binary=True)
-
-    # 3. Partition Track A targets (`split.eval_org_new[eval_users]`) into exact disjoint strata
+    # Targets dataframe (compact: only ~1.5M eval target rows on 500M)
     coo = split.eval_org_new[eval_users].tocoo()
     tgt_u_dense = eval_users[coo.row].astype(np.int32)
     tgt_i_dense = coo.col.astype(np.int32)
-    targets = pl.DataFrame(
+    targets_all = pl.DataFrame(
         {
             "u": tgt_u_dense,
             "i": tgt_i_dense,
@@ -403,27 +366,100 @@ def track_a_pools_lazy(
         }
     )
 
-    tr_track_flags = tr_track.select(
-        "uid",
-        "item_id",
-        pl.lit(True).alias("had_track_any"),
-        "had_rec_track",
-    )
-    tr_art_flags = tr_artist.select("uid", "a", "had_artist_comp", "had_rec_artist")
+    eval_uids_arr = split.user_ids[eval_users]
+    heard_u_parts: list[np.ndarray] = []
+    heard_i_parts: list[np.ndarray] = []
+    ka_u_parts: list[np.ndarray] = []
+    ka_a_parts: list[np.ndarray] = []
+    enriched_parts: list[pl.DataFrame] = []
 
-    enriched = (
-        targets.join(tr_track_flags, on=["uid", "item_id"], how="left")
-        .join(tr_art_flags, on=["uid", "a"], how="left")
-        .with_columns(
-            pl.col("had_track_any", "had_rec_track", "had_artist_comp", "had_rec_artist").fill_null(False)
+    base_tr = multi_event_lf.filter(
+        (pl.col("event_type") == "listen") & (pl.col("timestamp") < split.train_end)
+    ).select("uid", "item_id", "is_organic", "played_ratio_pct")
+
+    for shard in range(n_shards):
+        if n_shards == 1:
+            sh_uids = eval_uids_arr
+            tgt_sh = targets_all
+        else:
+            sh_uids = eval_uids_arr[(eval_uids_arr % n_shards) == shard]
+            tgt_sh = targets_all.filter((pl.col("uid") % n_shards) == shard)
+        if sh_uids.size == 0:
+            continue
+
+        sh_uids_lf = pl.DataFrame({"uid": sh_uids}).lazy()
+        tr_ev = base_tr.join(sh_uids_lf, on="uid", how="semi")
+
+        # 1. Prior track-level listens (< train_end) for Pool 3 & C1 same-track rec flag
+        tr_track = (
+            tr_ev.group_by(["uid", "item_id"])
+            .agg(
+                had_comp=(pl.col("played_ratio_pct") >= COMPLETE_PCT).any(),
+                had_rec_track=(pl.col("is_organic") == 0).any(),
+            )
+            .collect()
         )
-        .with_columns(
-            is_p3=pl.col("had_track_any"),
-            is_p2=(~pl.col("had_track_any")) & pl.col("had_artist_comp"),
-            is_p1=(~pl.col("had_track_any")) & (~pl.col("had_artist_comp")),
-            is_rec_seeded=pl.col("had_rec_track") | pl.col("had_rec_artist"),
+        heard_only = tr_track.filter(~pl.col("had_comp"))
+        if heard_only.height:
+            heard_u_parts.append(np.searchsorted(split.user_ids, heard_only["uid"].to_numpy()).astype(np.int32))
+            heard_i_parts.append(np.searchsorted(split.item_ids, heard_only["item_id"].to_numpy()).astype(np.int32))
+
+        # 2. Prior artist-level completions & rec exposures (< train_end) for Pool 2 & C1
+        tr_artist = (
+            tr_ev.join(am_join, on="item_id", how="inner")
+            .group_by(["uid", "a"])
+            .agg(
+                had_artist_comp=(pl.col("played_ratio_pct") >= COMPLETE_PCT).any(),
+                had_rec_artist=(pl.col("is_organic") == 0).any(),
+            )
+            .collect()
         )
-        .with_columns(is_clean=~pl.col("is_rec_seeded"))
+        known_art = tr_artist.filter(pl.col("had_artist_comp"))
+        if known_art.height:
+            ka_u_parts.append(np.searchsorted(split.user_ids, known_art["uid"].to_numpy()).astype(np.int32))
+            ka_a_parts.append(known_art["a"].to_numpy().astype(np.int32))
+
+        # 3. Enrich this shard's Track A targets immediately so tr_track can be freed!
+        if tgt_sh.height:
+            tr_track_flags = tr_track.select(
+                "uid", "item_id", pl.lit(True).alias("had_track_any"), "had_rec_track"
+            )
+            tr_art_flags = tr_artist.select("uid", "a", "had_artist_comp", "had_rec_artist")
+            enr = (
+                tgt_sh.join(tr_track_flags, on=["uid", "item_id"], how="left")
+                .join(tr_art_flags, on=["uid", "a"], how="left")
+                .with_columns(
+                    pl.col("had_track_any", "had_rec_track", "had_artist_comp", "had_rec_artist").fill_null(False)
+                )
+                .with_columns(
+                    is_p3=pl.col("had_track_any"),
+                    is_p2=(~pl.col("had_track_any")) & pl.col("had_artist_comp"),
+                    is_p1=(~pl.col("had_track_any")) & (~pl.col("had_artist_comp")),
+                    is_rec_seeded=pl.col("had_rec_track") | pl.col("had_rec_artist"),
+                )
+                .with_columns(is_clean=~pl.col("is_rec_seeded"))
+                .select("u", "i", "is_p1", "is_p2", "is_p3", "is_clean", "is_rec_seeded")
+            )
+            enriched_parts.append(enr)
+
+        del tr_track, heard_only, tr_artist, known_art
+        gc.collect()
+
+    user_heard_tracks = (
+        _csr_from_pairs(np.concatenate(heard_u_parts), np.concatenate(heard_i_parts), shape, binary=True)
+        if heard_u_parts
+        else sp.csr_matrix(shape, dtype=np.float32)
+    )
+    user_known_artists = (
+        _csr_from_pairs(np.concatenate(ka_u_parts), np.concatenate(ka_a_parts), (split.n_users, max(1, n_artists)), binary=True)
+        if ka_u_parts
+        else sp.csr_matrix((split.n_users, max(1, n_artists)), dtype=np.float32)
+    )
+    user_heard_tracks.sort_indices()
+    user_known_artists.sort_indices()
+
+    enriched = pl.concat(enriched_parts) if enriched_parts else pl.DataFrame(
+        schema={"u": pl.Int32, "i": pl.Int32, "is_p1": pl.Boolean, "is_p2": pl.Boolean, "is_p3": pl.Boolean, "is_clean": pl.Boolean, "is_rec_seeded": pl.Boolean}
     )
 
     def make_stratum(col: str) -> tuple[sp.csr_matrix, np.ndarray]:
@@ -438,7 +474,7 @@ def track_a_pools_lazy(
     eval_clean, u_clean = make_stratum("is_clean")
     eval_rec, u_rec = make_stratum("is_rec_seeded")
 
-    del tr_track, tr_artist, enriched
+    del enriched, enriched_parts, targets_all
     gc.collect()
 
     return PoolContext(
@@ -531,6 +567,9 @@ def extract_itemknn_candidates(
         B = (W_pos[ub] @ knn.S).tocsr()
         if W_neg is not None:
             B = (B - beta_f * (W_neg[ub] @ knn.S)).tocsr()
+        # CRITICAL: SciPy CSR products/differences can leave column indices unsorted;
+        # `np.searchsorted(cols, extra_p3)` below strictly requires sorted `cols`!
+        B.sort_indices()
         ex = exclude[ub] if exclude is not None else None
 
         for r in range(len(ub)):
