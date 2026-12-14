@@ -44,7 +44,7 @@ Running log of hypotheses, diagnostics, model changes, and results for **music-s
 
 **Active dislikers (`>=5` dislikes, paired within-user):**
 - Recommender skips (`is_organic = 0`) dislike ≤30m drops monotonically with familiarity: `0 (unseen)` **2.25%** → `1–2` **1.43%** (`−0.77pp [−0.95, −0.60]`) → `3–9` **1.04%** (`−1.10pp`) → `10+` **0.63%** (`−1.18pp`).
-- Dwell time on unseen recommender skips peaks at **15–60 s** (nearly 2× instant skips): `00–05s` **1.44%** → `05–15s` **2.11%** (`+0.67pp`) → `15–30s` **2.68%** (`+1.17pp`) → `30–60s` **2.78%** (`+1.30pp [+1.02, +1.59]`) → `60s+` **2.59%** (`+1.11pp`).
+- Dwell time on unseen recommender skips plateaus from **15 s onward** (nearly 2× instant skips): `00–05s` **1.44%** → `05–15s` **2.11%** (`+0.67pp`) → `15–30s` **2.68%** (`+1.17pp`) → `30–60s` **2.78%** (`+1.30pp [+1.02, +1.59]`) → `60s+` **2.59%** (`+1.11pp`).
 
 ### Test B · Audio Embeddings & Acoustic Session Shift (28.3M events)
 
@@ -61,7 +61,7 @@ Running log of hypotheses, diagnostics, model changes, and results for **music-s
 
 **B2 — Future organic return & dislikes across `acoustic_shift` quartiles (`is_organic = 0`; Q25=−0.279, Q50=−0.121, Q75=+0.046):**
 - **Active-disliker dislikes on unseen rec skips:** Lowest in `Q1 (taste > sess)`: **2.11%** vs. `Q2` **2.59%** (`+0.47pp [+0.20, +0.74]`), `Q3` **2.59%** (`+0.48pp`), `Q4 (sess > taste)` **2.46%** (`+0.34pp [+0.06, +0.61]`).
-- **30d organic return (`user_ratio = skip/comp`) on unseen rec skips:** Essentially **flat** across quartiles (`Q1` 0.490, `Q2` 0.478, `Q3` 0.478, `Q4` 0.497), though absolute skip return is slightly higher in Q1 (3.88% vs. 3.20%) because Q1 tracks have higher baseline `cos_long`. For familiar tracks (`1+`), `user_ratio` slightly *rises* in Q4 (`0.692 → 0.768`).
+- **30d organic return (`user_ratio = skip/comp`) on unseen rec skips:** Essentially **flat** across quartiles (`Q1` 0.490, `Q2` 0.478, `Q3` 0.478, `Q4` 0.497); both completed return (`7.93% → 6.43%`) and skip return (`3.88% → 3.20%`) decrease together from Q1 to Q4. For familiar tracks (`1+`), `user_ratio` slightly *rises* in Q4 (`0.692 → 0.768`).
 
 ### Test C · De-Confounded Satiation (Context-Stratified Exposure + Recent 7-Day Density)
 
@@ -116,15 +116,57 @@ Running log of hypotheses, diagnostics, model changes, and results for **music-s
 
 ---
 
-## E03 · Confound Checks (`03_confound_checks.ipynb`) — **PRE-REGISTERED**
+## E03 · Pre-Registered Confound Checks (`03_confound_checks.ipynb`)
 
-**Pre-registered stop/go criteria (written prior to running on Kaggle):**
+**Code fixes included before this run:** (1) `prepare_listens` attaches `.with_row_index("_orig_row")` before the `artist_map` join and sorts by `["uid", "timestamp", "_orig_row"]` after it, guaranteeing deterministic file-order preservation on same-timestamp ties; (2) Kaggle data cache writes to `/tmp/yambda_cache` (`build/kaggle` total 980 KB, zero data leak). Multi-artist share of unique tracks in `artist_item_mapping.parquet`: **0.02%**.
 
-1. **Single-context exposure curve (C1 fix):** Restrict to `(uid, item_id)` pairs whose first exposure occurs after per-user 30d warm-up AND whose exposures `1..6` stay strictly in one context (`all-rec` or `all-organic`). **GO:** On `all-rec`, paired within-user `played_ratio_pct` drops by ≥ 3.0pp from exposure 1 to 6 (95% CI excluding 0).
-2. **Completion-only recent 7d density (C2 fix):** At fixed familiarity (`3–9` prior completions, after per-user 30d warm-up), restrict to cross-session plays (`session_id != prev_item_session_id`) whose previous play of the same track was a completion (`prev_item_ratio >= 50`), binned by **`recent_7d_completions`** (`0`, `1`, `2–3`, `4+`). **GO:** On `is_organic = 0`, `2–3` recent completions reduces paired within-user `played_ratio_pct` by ≥ 2.0pp (and raises skip rate by ≥ 2.0pp) vs. `0` (95% CI excluding 0).
-3. **Different-artist-only audio continuity (B fix):** Restrict Test B to `same_artist_as_prev_comp == 0` (excluding same-artist album/playlist runs). **GO:** On unseen recommender listens (`is_organic = 0, prior_completions = 0`), paired within-user `cos_sess (skip − complete) <= −0.015` and `acoustic_shift < 0` (95% CIs excluding 0).
-4. **`0%` play-ratio audit:** Separate `0% (zero)` from `1–49% (skip)` and `50%+ (complete)` within each familiarity × `is_organic` stratum. **Decision rule:** If `0%` differs from `1–49%` by > 5pp on 30d organic return OR < 0.5× on active-disliker dislike rate, model `0%` separately from `1–49%` skips in Phase 2.
-5. **Causal warm-up active dislikers:** Define active dislikers strictly from dislikes emitted in each user's first 30 days (`>= 2` warm-up dislikes, zero future leakage). **GO:** Familiarity drop (`0 unseen` → `3–9`/`10+`) and dwell rise (`00–05s` → `15–60s`) remain statistically significant (95% CIs excluding 0).
-6. **Sanity re-check:** Re-run Test A (skip vs. complete organic return) and Test D (gap dose-response) with the fixed post-join sort order to verify E02 numbers were unaffected.
+**Pre-registered stop/go criteria (amended prior to seeing any E03 output; first run cancelled before completion):**
 
-*(Results pending Kaggle execution.)*
+| # | Test | Pre-registered criterion | E03 Result | Verdict |
+|---|---|---|---|---|
+| 1 | Exposure asymmetry (`first_play_is_organic`, warmed-up `>=6` pairs) | Rec 1→6 drop ≥ 3.0pp AND paired asymmetry `(rec_6−rec_1)−(org_6−org_1)` ≤ −2.0pp (95% CIs excl. 0) | Rec drop −6.63pp [−7.27, −6.09]; org drop −1.65pp [−2.17, −1.12]; paired asymmetry −4.38pp [−5.09, −3.60] (`n=5,813`). **Confounded:** feed-started tracks migrate into organic play (~12pp shallower), driving most of the drop; plays staying on the feed barely decline. | **Not established (migration confound)** |
+| 2 | Completion-only 7d density (`gap <= 7d`, cross-session, prev completed, fam `3–9`, ref=`1`) | On `is_organic=0`, `2–3` vs `1` drops depth ≥ 1.5pp and raises skip ≥ 1.5pp (95% CIs excl. 0) | On `is_organic=0`: `2–3` vs `1` is **+0.81pp [−0.03, +1.62]** depth (`−0.86pp` skip); `4+` vs `1` is **+4.12pp [+2.86, +5.36]** (`−4.45pp` skip) | **NO-GO (Falsified)** |
+| 3 | Different-artist-only audio continuity (`same_artist_as_prev_comp == 0`) | On unseen rec (`is_organic=0, prior=0`), `cos_sess <= −0.015` and `acoustic_shift < 0` (95% CIs excl. 0) | `cos_sess` = **−0.0459 [−0.0479, −0.0439]** (**−0.186 SD**, SD=0.2473); `acoustic_shift` = **−0.0217 [−0.0241, −0.0195]** (**−0.084 SD**, SD=0.2578) | **GO (small SD effect)** |
+| 4 | `0%` play-ratio audit (`0%` vs `1–49%`, equal-weight per-user) | Separate `0%` in Phase 2 if > 5.0pp diff on 30d organic return OR < 0.5× active-disliker dislike rate | Organic return within ±2.2pp everywhere; causal active-disliker dislike ratio is **0.445–0.488 (< 0.5×)** for `0`, `1–2`, `3–9` (`1.41%` vs `2.89%` unseen), but **0.77** (`0.63%` vs `0.82%`, CI incl. 0) for `10+` | **Separate `0%` token (met for 0–9)** |
+| 5 | Causal warm-up active dislikers (`>=2` dislikes in user's first 30d; `n=1,149` in obs) | Familiarity drop (`0` → `3–9`/`10+`) and dwell rise (`0–5s` → `15–60s`) significant (95% CIs excl. 0) | Familiarity: `2.67% → 1.26% (−1.53pp) → 0.75% (−1.84pp)`; Dwell: `1.76% → 3.27% (+1.50pp) / 3.42% (+1.61pp) / 3.21% (+1.42pp)` | **GO** |
+| 6 | Deterministic sort sanity re-check (exact E02 Test A & Test D slices) | Every point estimate falls inside E02's 95% CI | All 8 Test A and all 10 Test D point estimates match E02 within ≤ 0.09pp and sit squarely inside E02's 95% CIs | **PASS (Unaffected)** |
+
+### Key Detailed Tables
+
+**Test 1 · Context-controlled exposure `1..6` (warmed-up pairs reaching `>=6` exposures; 38.7% switched, 33.1% all-rec, 28.2% all-organic):**
+- Primary (`first_play_is_organic`, fixed cohort from play 1):
+  - Started on recommender (`0`, 631,756 pairs, 6,224 users): `74.50 → 71.66 → 70.72 → 70.15 → 69.22 → 67.88` (**−6.63pp [−7.27, −6.09]**).
+  - Started organic (`1`, 416,715 pairs, 6,881 users): `67.33 → 67.13 → 66.88 → 66.84 → 66.39 → 65.67` (**−1.65pp [−2.17, −1.12]**).
+  - Paired within-user asymmetry (`n=5,813`): **−4.38pp [−5.09, −3.60]**.
+- Secondary (pure 6/6 single-context pairs—selected non-migrating subsets): `all-rec (6/6)` drops **−11.97pp [−12.73, −11.22]** (`79.36 → 67.39`); `all-organic (6/6)` rises **+1.94pp [+1.29, +2.58]** (`62.52 → 64.46`); paired asymmetry **−14.36pp [−15.46, −13.21]**.
+
+**Test 2 · Completion-only recent 7d density (`gap <= 7d`, cross-session, `prev_item_ratio >= 50`, fam `3–9`, 3.03M events):**
+
+| `is_organic` | `recent_7d_completions` | Paired users | User mean ratio | Paired ratio diff vs `1` | User skip rate | Paired skip diff vs `1` |
+|---|---|---:|---:|---|---:|---|
+| 0 (rec) | `1 (ref)` | 4,884 | 71.10 | ref | 29.92% | ref |
+| 0 (rec) | `2–3` | 3,766 | 71.63 | +0.81 [−0.03, +1.62] | 29.34% | −0.86pp [−1.77, +0.04] |
+| 0 (rec) | `4+` | 2,173 | 73.87 | **+4.12 [+2.86, +5.36]** | 26.78% | **−4.45pp [−5.92, −2.91]** |
+| 1 (organic) | `1 (ref)` | 6,944 | 70.12 | ref | 30.78% | ref |
+| 1 (organic) | `2–3` | 6,590 | 74.06 | **+4.18 [+3.79, +4.60]** | 26.58% | **−4.47pp [−4.92, −4.01]** |
+| 1 (organic) | `4+` | 5,736 | 77.79 | **+8.79 [+8.30, +9.30]** | 22.62% | **−9.29pp [−9.92, −8.71]** |
+
+**Test 3 · Different-artist-only audio continuity (`same_artist_as_prev_comp == 0`):**
+- Same-artist share of in-session audio-covered transitions: **0.80%** on `is_organic = 0`, **19.63%** on `is_organic = 1`.
+- On different-artist transitions (`cos_sess` SD = `0.2473`), `cos_sess (skip − complete)`:
+  - `is_organic = 0`: `0 (unseen)` **−0.0459 (−0.186 SD)**, `1–2` **−0.0345 (−0.140 SD)**, `3–9` **−0.0270 (−0.109 SD)**, `10+` **−0.0202 (−0.082 SD)**.
+  - `is_organic = 1`: `0 (unseen)` **−0.0735 (−0.297 SD)**, `1–2` **−0.0419 (−0.170 SD)**, `3–9` **−0.0324 (−0.131 SD)**, `10+` **−0.0242 (−0.098 SD)**.
+  - *(A small-to-modest cross-artist effect of −0.19 to −0.30 SD on unseen tracks persists after removing same-artist transitions.)*
+
+### Synthesis: What Survived vs. What Died Before Phase 2 Modeling
+
+- **Survived cleanly:**
+  1. **Skips are negative at every familiarity level**, with a flat absolute organic-return penalty on rec plays (`−3.3` to `−4.5pp`), a shrinking absolute penalty on organic plays (`−13.4 → −6.2pp`), and a 3.6× familiarity drop in causal active-disliker explicit dislikes (`2.67% → 0.75%`).
+  2. **Interaction granularity matters:** `0%` plays carry `< 0.5×` the explicit dislike rate of `1–49%` skips for familiarity `0`, `1–2`, and `3–9` (ratios `0.445–0.488`, close to the `0.5` cutoff; did not hold at `10+`, ratio `0.77`, CI incl. 0), and dislikes on unseen rec skips rise from `0–5s` (`1.76%`) to a plateau from `15s+` (`3.21–3.42%`).
+  3. **Same-day (`<1d`) repeat penalty on feeds (Test D)** AND **cross-artist acoustic continuity (`−0.19` to `−0.30 SD`, Test 3)** are both real, though standardized audio continuity is modest.
+- **Not established / died:**
+  1. **Rec-vs-organic exposure asymmetry (Test 1):** **Not established.** Even splitting by `first_play_is_organic`, feed-started tracks migrate into organic play (which is ~12pp shallower) over plays 2–6; comparing within current context is needed before claiming faster feed satiation.
+  2. **7-day completion satiation (Test 2):** Falsified under the pre-registered control (explaining E02's dip via skip-counting and the `>7d` gap). Within `gap <= 7d`, `4+` completions in a week selects tracks the user is actively enjoying right now (consistent with stable preference), which is not evidence of a momentum dynamic and does not rule out satiation in general.
+  3. **Acoustic shift separating context skips from taste skips on long-term return (E02 Test B2):** Null.
+  4. **Nostalgia bounce after long dormancy (E01/E02 Test D):** Null (organic plays cool slightly at 30–60d+; rec plays plateau after ~1 week).
+
