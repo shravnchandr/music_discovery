@@ -114,3 +114,17 @@ Running log of hypotheses, diagnostics, model changes, and results for **music-s
 4. **Test D — Plateau after ~1 week, not an inverted-U, and no nostalgia bounce:** On recommended plays, gap gains plateau from `1–7d` onward (`+9.06, +10.27, +9.20, +8.34 pp` with overlapping CIs) relative to a weak `<1d` reference group (40% skips from rapid feed repeats). On organic plays, long gaps (`30–60d+`) are slightly shallower (`−0.63, −1.16 pp`), showing no nostalgia bounce.
 5. **Remaining caveats (addressed directly in E03):** Context migration across exposures 1–6; `recent_7d_plays` including prior skips and same-session repeats; same-artist continuity in `cos_sess`; `0%` play-ratio listens lumped into skips; active dislikers defined using dislikes from the full log (future leakage); single platform (Yandex Music) and 10k user sample; `is_organic = 1` includes editorial/chart surfaces. Also fixed after E02: (a) `prepare_listens` previously joined `artist_map` *after* `.sort()`, allowing Polars' lazy hash-join to reorder a small fraction of rows (~0.06% in synthetic check)—fixed to sort *after* the join with a monotonic invariant test; (b) Kaggle cache moved to `/kaggle/temp` so caches never download as kernel output.
 
+---
+
+## E03 · Confound Checks (`03_confound_checks.ipynb`) — **PRE-REGISTERED**
+
+**Pre-registered stop/go criteria (written prior to running on Kaggle):**
+
+1. **Single-context exposure curve (C1 fix):** Restrict to `(uid, item_id)` pairs whose first exposure occurs after per-user 30d warm-up AND whose exposures `1..6` stay strictly in one context (`all-rec` or `all-organic`). **GO:** On `all-rec`, paired within-user `played_ratio_pct` drops by ≥ 3.0pp from exposure 1 to 6 (95% CI excluding 0).
+2. **Completion-only recent 7d density (C2 fix):** At fixed familiarity (`3–9` prior completions, after per-user 30d warm-up), restrict to cross-session plays (`session_id != prev_item_session_id`) whose previous play of the same track was a completion (`prev_item_ratio >= 50`), binned by **`recent_7d_completions`** (`0`, `1`, `2–3`, `4+`). **GO:** On `is_organic = 0`, `2–3` recent completions reduces paired within-user `played_ratio_pct` by ≥ 2.0pp (and raises skip rate by ≥ 2.0pp) vs. `0` (95% CI excluding 0).
+3. **Different-artist-only audio continuity (B fix):** Restrict Test B to `same_artist_as_prev_comp == 0` (excluding same-artist album/playlist runs). **GO:** On unseen recommender listens (`is_organic = 0, prior_completions = 0`), paired within-user `cos_sess (skip − complete) <= −0.015` and `acoustic_shift < 0` (95% CIs excluding 0).
+4. **`0%` play-ratio audit:** Separate `0% (zero)` from `1–49% (skip)` and `50%+ (complete)` within each familiarity × `is_organic` stratum. **Decision rule:** If `0%` differs from `1–49%` by > 5pp on 30d organic return OR < 0.5× on active-disliker dislike rate, model `0%` separately from `1–49%` skips in Phase 2.
+5. **Causal warm-up active dislikers:** Define active dislikers strictly from dislikes emitted in each user's first 30 days (`>= 2` warm-up dislikes, zero future leakage). **GO:** Familiarity drop (`0 unseen` → `3–9`/`10+`) and dwell rise (`00–05s` → `15–60s`) remain statistically significant (95% CIs excluding 0).
+6. **Sanity re-check:** Re-run Test A (skip vs. complete organic return) and Test D (gap dose-response) with the fixed post-join sort order to verify E02 numbers were unaffected.
+
+*(Results pending Kaggle execution.)*
