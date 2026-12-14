@@ -136,10 +136,20 @@ class ItemKNN:
             cols = cols[mask]
             vals = vals[mask]
             if vals.size > k_eff:
-                # Deterministic tie-breaking by column index when exact cosine ties occur
-                top_idx = np.argpartition(-vals, k_eff - 1)[:k_eff]
-                cols = cols[top_idx]
-                vals = vals[top_idx]
+                # Exact deterministic tie-breaking by smallest item column index at the k-th boundary
+                thr = -np.partition(-vals, k_eff - 1)[k_eff - 1]
+                above_idx = np.flatnonzero(vals > thr)
+                need = k_eff - above_idx.size
+                if need > 0:
+                    tied_idx = np.flatnonzero(vals == thr)
+                    if tied_idx.size > need:
+                        pick = np.argpartition(cols[tied_idx], need - 1)[:need]
+                        tied_idx = tied_idx[pick]
+                    chosen_idx = np.concatenate([above_idx, tied_idx])
+                else:
+                    chosen_idx = above_idx[:k_eff]
+                cols = cols[chosen_idx]
+                vals = vals[chosen_idx]
             r_out.append(np.full(cols.size, self_col, dtype=np.int32))
             c_out.append(cols.astype(np.int32, copy=False))
             v_out.append(vals.astype(np.float32, copy=False))
