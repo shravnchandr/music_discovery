@@ -170,3 +170,40 @@ Running log of hypotheses, diagnostics, model changes, and results for **music-s
   3. **Acoustic shift separating context skips from taste skips on long-term return (E02 Test B2):** Null.
   4. **Nostalgia bounce after long dormancy (E01/E02 Test D):** Null (organic plays cool slightly at 30–60d+; rec plays plateau after ~1 week).
 
+---
+
+## E04 · Phase 2 Temporal Benchmark & Classic Baselines (`04_temporal_benchmark.ipynb`) — **PRE-REGISTERED (AMENDED BEFORE RESULTS)**
+
+**Goal:** Establish a leak-free, high-power temporal evaluation benchmark on full Yambda-50M and lock in tuned completion-only baselines (`>=50%`) that E05's behavioral skip-aware models must beat.
+
+### Pre-registered Evaluation Protocol
+- **Temporal 3-way split** (strictly in seconds, with a **30-minute (`1,800 s`) boundary gap** before each evaluation window to reduce session-edge overlap; note a continuous session longer than 30 min can still span the boundary):
+  - **Test window:** `[t_max − 14d, t_max]` (last 14 days); test-time training uses `< t_max − 14d − 1800s`.
+  - **Validation window:** `[t_max − 28d, t_max − 14d − 1800s)` (preceding 14 days); validation training uses `< t_max − 28d − 1800s`.
+- **Two evaluation tracks (top-20, seeded random tie-breaking `tie_seed=0`):**
+  1. **Track A — Never-Completed Organic Discovery (PRIMARY):** targets are tracks with `is_organic == 1` and `played_ratio_pct >= 50%` in the eval window that the user had **never completed** (`played_ratio_pct >= 50%`) in training. Already-completed training tracks are excluded from the candidate list; tracks only *skipped* in training remain eligible candidates and targets (specifically allowing E05 to test whether suppressing/weighting prior skips improves discovery). Evaluated over all users with ≥ 1 training completion and ≥ 1 Track A target. *(Secondary table: Never-Completed All-Source Discovery, `is_organic in {0, 1}`.)*
+  2. **Track B — Full Organic Listening (`new_only=False`):** targets are all tracks with `is_organic == 1` and `played_ratio_pct >= 50%` in the eval window (no exclusion of training tracks), measuring repeat + discovery jointly.
+- **Reachability ceiling (reported explicitly):** Report the share of Track A targets present in training and the share reachable under `min_users = 5`, so raw Recall@20 can be interpreted against the collaborative ceiling.
+- **Metrics (equal-weight per-user means, paired bootstrap 95% CIs over users, 2,000 resamples):**
+  - Primary accuracy: **Recall@20** (capped by `min(20, |targets|)`), **NDCG@20**, **Hit@20**.
+  - Descriptive exposure diagnostics *(NOT safety metrics)*: **SkipHit@20** (raw overlap with eval `1–49%` skips — largely reflects similarity to Yandex's production feed, since users only skip exposed tracks) and **DislikeHit@20** (near-zero over 14d due to rarity; descriptive only). E05 adds **exposure-conditioned skip rate** (`|recs ∩ eval_skips| / (|recs ∩ eval_comp| + |recs ∩ eval_skips|)`).
+  - Diversity: **Catalog coverage** (distinct items recommended / total catalog items in train).
+- **Models & pre-registered tuning rule (validation only; test evaluated ONCE per chosen setting):**
+  - `Random` (floor), `Popularity (all-time listeners)`, `Popularity (28d listeners)`.
+  - `Favourites (all-time)` and `Favourites (7d)` (Track B repeat baselines).
+  - `ItemKNN` (sparse cosine over `log1p` completed plays, `k=100`, `min_users=5`): sweep recency profile half-life ∈ `{none, 7d, 30d, 90d}` on **validation**; choose the setting maximizing validation **Track A Recall@20**.
+  - `ALS` (vectorized CG implicit ALS on `log1p` completed plays, `min_users=5`, 10 iterations): sweep `factors ∈ {32, 64}`, `alpha ∈ {1, 5}`, `reg ∈ {10, 50}` on **validation** (averaged over **3 seeds** per setting); choose the setting maximizing mean validation **Track A Recall@20**, then evaluate 3 seeds on test.
+- **Infrastructure sanity gate before E05:** Tuned `ItemKNN` and `ALS` must both significantly beat `Popularity (28d)` on Track A Recall@20 and NDCG@20 (`paired_user_ci` excluding 0).
+
+*(Results pending Kaggle execution.)*
+
+---
+
+## E05 · Behavioral Skip-Aware Modeling on Yambda-50M — **PRE-REGISTERED HYPOTHESIS (PRIOR TO E04 RESULTS)**
+
+**Research question (directly testing E02–E03 survivors):** Does incorporating disentangled skip & interaction signals—(1) `1–49%` skips weighted by **dwell time (`0–5s` vs `15s+`)** and **familiarity**, (2) `0%` plays kept distinct from `1–49%` skips, and (3) `is_organic` source—improve **Track A (Never-Completed Organic Discovery) Recall@20 & NDCG@20** over:
+1. **Completion-only (`>=50%`) baselines** (E04 tuned `ALS` / `ItemKNN`, and GPU `SASRec`), AND
+2. **Uniform-skip baselines** (all `<50%` plays treated identically as uniform negatives without dwell/familiarity/`0%` distinction)?
+
+**Pre-registered GO criteria for E05:**
+- On `test_sp` (hyperparameters tuned strictly on `val_sp`, averaged over 3 seeds), the disentangled behavioral model significantly beats **both** the completion-only baseline and the uniform-skip baseline on Track A Recall@20 (`paired_user_ci` 95% CI excluding 0), without degrading exposure-conditioned skip rate among played recommendations.
