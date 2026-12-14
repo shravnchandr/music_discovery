@@ -179,17 +179,25 @@ def standard_splits(
     return val_split, test_split
 
 
+MIN_DECAY_WEIGHT = 1e-30
+
+
 def decayed_profile(
     train_listens: pl.DataFrame,
     train_end: int,
     shape: tuple[int, int],
     half_life_days: float | None,
 ) -> sp.csr_matrix:
-    """Build a users x items CSR of exponentially time-decayed completed play counts."""
+    """Build a users x items CSR of exponentially time-decayed completed play counts.
+
+    Clamps per-event weights at `MIN_DECAY_WEIGHT` (1e-30, safely above float32 underflow at
+    2^-149 ≈ 1.4e-45) so old plays at short half-lives (e.g. >149d at hl=1d) keep `p_ui = 1`
+    with near-zero extra confidence and never drop out of `TorchALS`'s modelled-item set.
+    """
     if half_life_days is None:
         return _csr_from_pairs(train_listens["u"].to_numpy(), train_listens["i"].to_numpy(), shape)
     age_days = np.maximum(0.0, (train_end - train_listens["timestamp"].to_numpy().astype(np.float64)) / 86400.0)
-    w = np.exp(-np.log(2.0) * age_days / float(half_life_days)).astype(np.float32)
+    w = np.maximum(np.exp(-np.log(2.0) * age_days / float(half_life_days)), MIN_DECAY_WEIGHT).astype(np.float32)
     return _csr_from_pairs(train_listens["u"].to_numpy(), train_listens["i"].to_numpy(), shape, data=w)
 
 
@@ -541,7 +549,11 @@ def decayed_profile_lazy(
     split: Split,
     half_life_days: float | None,
 ) -> sp.csr_matrix:
-    """Stream-aggregate exponentially time-decayed completed play counts for `split` without materializing raw rows."""
+    """Stream-aggregate exponentially time-decayed completed play counts for `split` without materializing raw rows.
+
+    Clamps per-event weights at `MIN_DECAY_WEIGHT` (1e-30) before casting to float32 so plays older
+    than ~149 days at `hl=1d` never underflow to 0 and never change the observed sparsity / modelled items.
+    """
     if half_life_days is None:
         return split.train_comp
     decay = float(np.log(2.0) / (86400.0 * half_life_days))
@@ -559,6 +571,7 @@ def decayed_profile_lazy(
                 * decay
             )
             .exp()
+            .clip(lower_bound=MIN_DECAY_WEIGHT)
             .cast(pl.Float32)
         )
         .group_by(["uid", "item_id"])

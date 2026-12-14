@@ -197,3 +197,61 @@ def test_itemknn_multiprocess_bit_identical():
     assert np.array_equal(knn_s.S.indptr, knn_p.S.indptr)
     assert np.array_equal(knn_s.S.indices, knn_p.S.indices)
     assert np.array_equal(knn_s.S.data, knn_p.S.data)
+
+
+def test_decayed_profile_1d_preserves_old_plays_and_als_items():
+    """Plays older than 150 days at hl=1d must not underflow to 0 or drop items from TorchALS."""
+    import polars as pl
+
+    # Item 99 is played ONLY 200 days before train_end (> 149d float32 underflow point for hl=1d)
+    t_end = 250 * 86400
+    rows = []
+    # Users 0, 1, 2 play item 99 at day 50 (age = 200 days before train_end)
+    for u in (0, 1, 2):
+        rows.append((u, 99, 50 * 86400, 1, 100, 180, "listen"))
+    # Users 0, 1, 2 also play recent items 10, 11 near train_end, plus an eval listen after train_end
+    for u in (0, 1, 2):
+        rows.append((u, 10, t_end - 86400, 1, 100, 180, "listen"))
+        rows.append((u, 11, t_end - 2 * 86400, 1, 100, 180, "listen"))
+        rows.append((u, 12, t_end + 3600, 1, 100, 180, "listen"))
+
+    ev = pl.DataFrame(
+        rows,
+        schema={
+            "uid": pl.UInt32,
+            "item_id": pl.UInt32,
+            "timestamp": pl.UInt32,
+            "is_organic": pl.UInt8,
+            "played_ratio_pct": pl.UInt16,
+            "track_length_seconds": pl.UInt32,
+            "event_type": pl.Utf8,
+        },
+        orient="row",
+    )
+
+    sp_e = benchmark.make_temporal_split(ev, eval_start=t_end + 1800, eval_end=t_end + 86400, gap_sec=1800, name="val")
+    sp_l = benchmark.make_temporal_split_lazy(ev.lazy(), eval_start=t_end + 1800, eval_end=t_end + 86400, gap_sec=1800, name="val")
+
+    dp_e = benchmark.decayed_profile(sp_e.train_listens, sp_e.train_end, sp_e.train_comp.shape, half_life_days=1.0)
+    dp_l = benchmark.decayed_profile_lazy(ev.lazy(), sp_l, half_life_days=1.0)
+
+    # Exact sparsity must match undecayed train_comp (old 200d plays survive at floor weight)
+    assert dp_e.nnz == sp_e.train_comp.nnz
+    assert dp_l.nnz == sp_l.train_comp.nnz
+    assert np.allclose(dp_e.toarray(), dp_l.toarray(), atol=0.0, rtol=1e-6)
+
+    col_99 = int(np.searchsorted(sp_l.item_ids, 99))
+    for u in (0, 1, 2):
+        val = float(dp_l[u, col_99])
+        assert val > 0.0 and val <= 1e-29
+
+    # TorchALS modelled item set and observed positive count must match undecayed train_comp identically
+    als_none = gpu_models.TorchALS(factors=4, alpha=5.0, reg=10.0, iterations=3, min_users=2, seed=0, device="cpu").fit(sp_l.train_comp)
+    als_1d = gpu_models.TorchALS(factors=4, alpha=5.0, reg=10.0, iterations=3, min_users=2, seed=0, device="cpu").fit(dp_l)
+    assert np.array_equal(als_none.items, als_1d.items)
+    assert col_99 in als_1d.items
+
+    # Verify W_pos in _build_combined_weights preserves the 200d entries (p_ui = 1, near-zero extra confidence)
+    w_tot, w_rhs = gpu_models._build_combined_weights(dp_l, None, 5.0, "log", als_1d.items)
+    assert w_tot.nnz == sp_l.train_comp[:, als_1d.items].nnz
+    assert w_rhs.nnz == sp_l.train_comp[:, als_1d.items].nnz
