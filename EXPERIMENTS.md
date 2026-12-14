@@ -393,3 +393,58 @@ E04's 50M settings and 28-day popularity bar do **not** carry over, and E04b's m
   - `TorchALS(f=64, α=10, reg=50, seed=0)`: fit `229.1s` (`3.8 min`), `recommend_gpu` `12.7s`, peak VRAM `4.45 GB`, RSS `3.90 GB`; val Recall@20 = `0.02649` (vs Pop28 `+0.00044 [−0.00046, +0.00128]`, half-width `±0.00087`), NDCG@20 = `0.02367` (`−0.00136`).
   - `TorchALS(f=128, α=10, reg=50, seed=0)`: fit `329.1s` (`5.5 min`), `recommend_gpu` `12.4s`, peak VRAM `8.54 GB`, RSS `4.10 GB`; val Recall@20 = `0.02811` (vs Pop28 `+0.00206 [+0.00115, +0.00300]`, half-width `±0.00092`), NDCG@20 = `0.02499` (`−0.00003 [−0.00085, +0.00078]`).
   - **Empirical power note:** Measured paired 95% CI half-width is **about `±0.0009` against `Popularity (28d)`** (`±0.00087–0.00092` on `val_sp`, ~3.3% relative to 0.026–0.028 Recall; `test_sp`'s 62,448 users narrows this only ~5% to ~`±0.00083`), so ~5% relative gains (`+0.0014`) are detectable against popularity while ~3% gains (`+0.0008`) would likely read null. **Correlated pairs (skip arm vs. its own base model) remain to be measured** and are pre-registered for empirical measurement in E04b (`TorchALS` seed 0 vs. seed 1 noise floor and `ItemKNN` 3d vs. 7d). *(Note: keeping `TorchALS` sparse edge indices GPU-resident with `chunk_nnz = 1_000_000` trims peak VRAM at `128f` from `8.54 GB` to `~4.0 GB` and eliminates host→GPU PCIe copies per CG step, re-verified live on Kaggle CUDA at the top of Notebook 07.)*
+
+### E04b Results (`notebooks/07_e04b_500m_baselines.ipynb`, Kaggle Tesla T4, 3h 37m 55s, `val_sp` ONLY; `test_sp` Untouched)
+
+- **Fresh Yambda-500M benchmark context:** `val_sp` (`n_users = 100,000`, `n_items = 2,906,520`, `min_users = 5` → `550,457` modelled items, **87.41% Track A reachability** vs. 50M's 78% — metrics are not directly comparable to E04). Primary cohort: **`n = 56,040`** confirmatory non-50M Track A users; secondary: **`n = 62,269`** all Track A users. Output dir `88 KB` (zero cache leak).
+- **Live runtime safeguards (Cell 1):**
+  - Live CPU `models.ALS` vs. CUDA `TorchALS` equivalence (`chunk_nnz = 100`, `< 1e-4` gate): `max|dU| = 5.66e-07`, `max|dV| = 5.66e-07`, `max|dScore| = 2.38e-07` (**PASSED**).
+  - Live `ItemKNN` subprocess+memmap bit-identity (`n_jobs = 2` vs. `1`): **PASSED**. Full `val_sp` `ItemKNN` fit (`m = 550,457`, `S.nnz = 55,045,625`, `n_jobs = 2`) finished in **33.0 min** at **3.54 GB RSS**.
+  - `TorchALS` peak VRAM with GPU-resident edge tensors (`chunk_nnz = 1M`): **`3.77 GB`** (`64f`) / **`5.55 GB`** (`128f`, down from `8.54 GB`); fit time `236s/seed` (`64f`) and `337s/seed` (`128f`, compute/atomic-bound under deterministic CUDA mode).
+
+#### Validation Sweep Results (`val_sp`, Confirmatory `n = 56,040` Primary; All `n = 62,269` Secondary)
+
+| Model / Configuration | Conf Recall@20 | Conf NDCG@20 | All Recall@20 | All NDCG@20 | Notes / Seed SD |
+|---|---:|---:|---:|---:|---|
+| `Popularity (all-time)` | `0.01711` | `0.01630` | `0.01713` | `0.01632` | — |
+| `Popularity (28d)` | `0.02605` | `0.02503` | `0.02623` | `0.02510` | Infrastructure gate reference |
+| `ItemKNN (hl = none)` | `0.02289` | `0.02018` | `0.02295` | `0.02034` | cov `10.59%` of modelled |
+| `ItemKNN (hl = 30d)` | `0.02849` | `0.02525` | `0.02846` | `0.02529` | cov `13.06%` |
+| `ItemKNN (hl = 7d)` | `0.03571` | `0.03200` | `0.03560` | `0.03198` | cov `17.43%` |
+| `ItemKNN (hl = 3d)` | `0.03740` | `0.03418` | `0.03750` | `0.03429` | cov `20.19%` |
+| **`ItemKNN (hl = 1d)` [SELECTED]** | **`0.03757`** | **`0.03510`** | **`0.03771`** | **`0.03526`** | cov `23.49%`; flattens vs `3d` (`+0.00017` Recall) |
+| `TorchALS S1 (f=64, α=5, hl=none)` | `0.02643` | `0.02377` | `0.02649` | — | seed SD `±0.00015` / `±0.00009` |
+| `TorchALS S1 (f=64, α=10, hl=none)` | `0.02640` | `0.02361` | `0.02650` | — | seed SD `±0.00021` / `±0.00013` |
+| `TorchALS S1 (f=64, α=20, hl=none)` | `0.02596` | `0.02316` | `0.02609` | — | seed SD `±0.00020` / `±0.00013` |
+| `TorchALS S1 (f=128, α=5, hl=none)` | `0.02845` | `0.02521` | `0.02848` | `0.02528` | S1 winner; seed SD `±0.00017` / `±0.00009` |
+| `TorchALS S1 (f=128, α=10, hl=none)` | `0.02805` | `0.02493` | `0.02811` | — | seed SD `±0.00005` / `±0.00006` |
+| `TorchALS S1 (f=128, α=20, hl=none)` | `0.02720` | `0.02411` | `0.02729` | — | seed SD `±0.00009` / `±0.00011` |
+| `TorchALS S2 (f=128, α=5, hl=30d)` | `0.03504` | `0.03076` | `0.03507` | — | seed SD `±0.00009` / `±0.00006` |
+| **`TorchALS S2 (f=128, α=5, hl=7d)` [SELECTED]** | **`0.03687`** | **`0.03267`** | **`0.03691`** | **`0.03272`** | **Interior optimum**; seed SD `±0.00008` / `±0.00004` |
+| `TorchALS S2 (f=128, α=5, hl=3d)` | `0.03464` | `0.03084` | `0.03462` | — | seed SD `±0.00006` / `±0.00008` |
+| `TorchALS S2 (f=128, α=5, hl=1d)` | `0.03124` | `0.02777` | `0.03114` | — | seed SD `±0.00010` / `±0.00010` |
+
+#### Pre-Registered Infrastructure Gate Verdicts (`val_sp` Confirmatory `n = 56,040`, vs. `Popularity 28d`)
+
+| Model | Recall@20 vs. `Pop (28d)` (95% CI) | NDCG@20 vs. `Pop (28d)` (95% CI) | Verdict |
+|---|---|---|---|
+| **`ItemKNN (hl = 1d)`** | **`+0.01152 [+0.01036, +0.01270]`** (`±0.00117`) | **`+0.01007 [+0.00903, +0.01113]`** (`±0.00105`) | **PASS** |
+| **`TorchALS (f=128, α=5, hl=7d)`** | **`+0.01082 [+0.00984, +0.01174]`** (`±0.00095`) | **`+0.00765 [+0.00680, +0.00845]`** (`±0.00082`) | **PASS** |
+
+- **Key finding — recency transforms `TorchALS` into a co-equal backbone:** Time-decayed confidence (`hl = 7d`, interior optimum) boosted `TorchALS (f=128, α=5)` by **`+0.00842 [+0.00788, +0.00895]` Recall (+29.6% relative)** and **`+0.00746 [+0.00709, +0.00787]` NDCG (+29.6% relative)** over all-time `hl = none`. Both `ItemKNN` and `TorchALS` decisively pass the infrastructure gate on Recall@20 AND NDCG@20; `TorchALS (f=128, α=5, hl=7d)` is statistically tied with `ItemKNN (1d)` on Recall@20 (`−0.00069 [−0.00175, +0.00035]`, trailing only on NDCG `−0.00243 [−0.00335, −0.00157]`), making `WRMF-NR` a strong, genuinely competitive Tier 2 / disentangled family in E06a rather than a weak fallback.
+- **Honest grid-edge notes:** `TorchALS` hit an interior optimum on `hl = 7d`, while `factors = 128` sits at the top edge of `{64, 128}` and `alpha = 5` sits at the lower edge of `{5, 10, 20}` (E04 on 50M previously showed `alpha = 5 > alpha = 1`). `ItemKNN` selected `hl = 1d` at the short edge of `{none, 30d, 7d, 3d, 1d}`, though Recall@20 is nearly flat between `3d` (`0.03740`) and `1d` (`0.03757`, `+0.00017`) while NDCG@20 still improved (`0.03418 → 0.03510`). We carry forward the pre-registered winners (`ItemKNN hl=1d` and `TorchALS f=128, α=5, hl=7d`) cleanly into E06a without post-hoc grid expansion.
+
+#### Pre-Registered Empirical MDE Table for E06a (`val_sp` Confirmatory `n = 56,040`, Paired 95% CI Half-Widths)
+
+| Pair Type | Comparison | Recall@20 Delta (95% CI) | Recall Half-Width (% of `0.037`) | NDCG@20 Delta (95% CI) | NDCG Half-Width |
+|---|---|---|---:|---|---:|
+| Uncorrelated | `ItemKNN(1d) − Pop(28d)` | `+0.01152 [+0.01036, +0.01270]` | `±0.00117` (`3.1%`) | `+0.01007 [+0.00903, +0.01113]` | `±0.00105` |
+| Uncorrelated | `TorchALS(7d) − Pop(28d)` | `+0.01082 [+0.00984, +0.01174]` | `±0.00095` (`2.6%`) | `+0.00765 [+0.00680, +0.00845]` | `±0.00082` |
+| Cross-family | `TorchALS(7d) − ItemKNN(1d)` | `−0.00069 [−0.00175, +0.00035]` | `±0.00105` (`2.8%`) | `−0.00243 [−0.00335, −0.00157]` | `±0.00089` |
+| **Correlated (small diff)** | **`ItemKNN(3d) − ItemKNN(7d)`** | `+0.00169 [+0.00124, +0.00215]` | **`±0.00046` (`1.2%`)** | `+0.00217 [+0.00183, +0.00252]` | **`±0.00035`** |
+| Correlated (med diff) | `ItemKNN(7d) − ItemKNN(30d)` | `+0.00722 [+0.00665, +0.00782]` | `±0.00058` (`1.6%`) | `+0.00676 [+0.00630, +0.00723]` | `±0.00046` |
+| Correlated (recency) | `TorchALS(7d) − TorchALS(none)` | `+0.00842 [+0.00788, +0.00895]` | `±0.00054` (`1.5%`) | `+0.00746 [+0.00709, +0.00787]` | `±0.00039` |
+| **Noise floor (same config)** | **`TorchALS(7d) seed 0 − seed 1`** | `+0.00009 [−0.00018, +0.00038]` | **`±0.00028` (`0.8%`)** | `+0.00007 [−0.00009, +0.00023]` | **`±0.00016`** |
+| **Noise floor (same config)** | **`TorchALS(7d) seed 0 − seed 2`** | `−0.00008 [−0.00038, +0.00021]` | **`±0.00030` (`0.8%`)** | `+0.00001 [−0.00015, +0.00017]` | **`±0.00016`** |
+
+- **Empirical MDE established prior to E06a:** For within-backbone comparisons (`skip arm vs. its own base model`), the empirical paired 95% CI half-width on `val_sp` (`n = 56,040`) spans **`±0.00028` (noise floor, 0.8% rel.) to `±0.00046–0.00058` (correlated model shift, 1.2–1.6% rel.)** on Recall@20 (`±0.00016–0.00046` on NDCG@20), and will be ~5% narrower on `test_sp` (`n = 62,448`). Published 3–5% relative skip gains (`+0.0011` to `+0.0019` on a `0.037` base) are **2×–4× wider than the correlated-pair MDE**, giving E06a strong power to detect real effects or tightly bound a null to `< ~1.5%` relative.
