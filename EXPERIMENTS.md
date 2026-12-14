@@ -312,3 +312,49 @@ Running log of hypotheses, diagnostics, model changes, and results for **music-s
    - *Expected directions:* **Pool 1 (new artist, ~52%) & Pool 2 (known artist, new track, ~37%):** skip-aware arms should **gain** by suppressing neighbourhoods of genuinely rejected tracks (`>=15s` unseen rec skips). **Pool 3 (heard-but-never-completed, ~11–15%):** uniform skip negatives (Tier 2) are expected to **lose** on Pool 3 by penalising all previously skipped tracks indiscriminately; disentangled arms should **lose less on Pool 3 than Tier 2** while retaining Pool 1–2 gains.
    - *GO rule:* Overall Track A Recall@20 is the primary GO metric—an overall significant win over Tier 1, Tier 2, AND Tier 3 (`ItemKNN + three-pool offsets`) with `paired_user_ci` 95% CI excluding 0 counts as **GO** even if Pool 3 dips slightly vs. Tier 1—**provided** Recall@20 is reported separately with paired CIs for **(a) clean (unseeded artist) vs. rec-seeded artist** (per E05 C1) and **(b) Pool 1, Pool 2, and Pool 3** so any Pool 3 trade-off is fully visible.
 3. **Exposure diagnostics (descriptive only, per Gruson 2019):** Report **exposure-conditioned skip rate** alongside **exposure-overlap rate**, stratified by `is_organic`.
+
+---
+
+## E04b & E06a · Pre-Registration Amendment: Move to Yambda-500M, Confirmatory 50M-User Exclusion, Extended Grids, and E06a/E06b Split — **COMMITTED PRIOR TO ANY 500M RUN**
+
+> **Motivation (from E04 post-run power & grid audit):** E04 on Yambda-50M (`n = 6,994` test users) showed two structural limitations: (1) paired bootstrap 95% CI half-widths on Track A Recall@20 are `±0.0020–0.0025`, which exceeds the 3–5% relative skip gains (`+0.0010–0.0016` absolute) expected from the literature, making a 50M E06 underpowered; (2) both winning baseline settings sat on their grid edges (`ItemKNN` 7d half-life; `ALS` 64f / `α = 5`), and `ALS` failed the NDCG gate. This amendment fixes power, confirmatory separation, and baseline tuning **before any Yambda-500M data is inspected or run**.
+
+### 1. Dataset, Confirmatory Split & Minimum Detectable Effect (MDE)
+- **Dataset:** **Yambda-500M** (`flat/500m/multi_event.parquet`, ~480M events, ~100k users, ~3M items), using the exact same streaming temporal split (`standard_splits_lazy`, 14-day `val_sp` and `test_sp`, 30-min session buffer).
+- **Confirmatory 50M-user exclusion (PRIMARY evaluation cohort):** E02–E05 used Yambda-50M users to explore and form hypotheses. If Yambda-50M users overlap Yambda-500M, **primary evaluation** for E04b and E06a excludes every original `uid` present in `flat/50m/multi_event.parquet` (`benchmark.filter_eval_users`), yielding a clean confirmatory test on ~90k unseen users whose data never informed hypothesis design. Models train on all 500M training events strictly `< train_end` so we also report **all 500M eval users** as a secondary check from the exact same fitted models.
+- **Expected MDE:** ~10× the user count narrows paired 95% CIs by ~$\sqrt{10} \approx 3.2\times$ (from `±0.0020–0.0025` to `±0.0006–0.0008`), bringing expected 3–5% relative gains (`+0.0010–0.0016`) within detectable range. Any null result (CI spanning 0 with half-width `h`) will be reported explicitly as *"any true effect is smaller than approximately `±h`"* rather than *"no effect"*.
+
+### 2. Step 0 — 500M Feasibility & GPU Timing Gate (`notebooks/06_500m_feasibility_and_gpu_timing.ipynb`, GPU)
+Before running full sweeps, execute a small diagnostic/timing notebook on Kaggle GPU (no model selection or test evaluation):
+1. Measure 50M↔500M `uid` overlap (`|U_50M ∩ U_500M| / |U_50M|`), confirmatory Track A user counts (`val_sp` and `test_sp`), and reachability ceilings at `min_users ∈ {5, 10, 20}`.
+2. Time **one sparse block** (`block = 512`) of `ItemKNN` similarity construction (`Wt[0:512] @ W_norm`) and record peak RAM (`rss`) at each `min_users` threshold to verify memory headroom (<30 GB Kaggle RAM) and pick a fixed `(min_users, block)` for E04b/E06a.
+3. Log PyTorch/CUDA/GPU environment (`gpu_models.gpu_env_info()`), verify CPU↔GPU `TorchALS` equivalence on GPU (`atol = 1e-4`), and time 1 seed of `TorchALS` (`64f` and `128f`, `iterations = 10, cg_steps = 4`) plus `recommend_gpu` on 500M `val_sp` so GPU quota (~30h/week) is budgeted accurately.
+
+### 3. E04b — 500M Baseline Sweeps & Infrastructure Gate Re-Check (`val_sp` confirmatory users)
+E04's 50M settings and 28-day popularity bar do **not** carry over. Re-tune from scratch on 500M `val_sp`:
+- **`Popularity (28d)`:** distinct training listeners in `[train_end - 28d, train_end)` on 500M.
+- **`ItemKNN` (extended half-life grid):** `k = 100`, `weighting = log`, `min_users` fixed by Step 0, profile half-life **`hl ∈ {1d, 3d, 7d, 30d, none}`** (resolving E04's 7d grid edge).
+- **`TorchALS` (GPU, extended grid + explicit recency definition, 3 seeds `{0, 1, 2}` per config):**
+  - *Verified equivalence:* `TorchALS` matches CPU `models.ALS` identically (`tests/test_gpu_models.py`, `atol = 1e-4` with identical NumPy init) and enforces `torch.use_deterministic_algorithms(True, warn_only=True)` + multi-seed spread reporting.
+  - *Recency definition for ALS (fixed a priori):* replace the static training count matrix `X_pos` with the exponentially time-decayed play matrix `X_pos^(hl)` (`benchmark.decayed_profile_lazy`, entry `(u, i)` = $\sum_e 2^{-\text{age\_days}(e)/\text{hl}}$), passed through the exact same Hu–Koren–Volinsky confidence transform $c_{ui} = 1 + \alpha \log(1 + X_{\text{pos}, ui}^{(\text{hl})})$, $p_{ui} = \mathbb{1}[X_{\text{pos}, ui}^{(\text{hl})} > 0]$.
+  - *Two-stage sweep (to keep GPU quota disciplined):*
+    - **Stage 1 (all-time `hl = none`, `reg = 50`, `iterations = 10`, `cg_steps = 4`):** `factors ∈ {64, 128}` × `alpha ∈ {5, 10, 20}` (6 configs × 3 seeds = 18 fits). Select best `(factors*, alpha*)` by 3-seed mean confirmatory Track A Recall@20 on `val_sp`.
+    - **Stage 2 (recency sweep at `(factors*, alpha*)`):** `hl ∈ {1d, 3d, 7d, 30d}` (4 configs × 3 seeds = 12 fits; `none` already in Stage 1). Select best `hl*` by 3-seed mean confirmatory Track A Recall@20 on `val_sp`.
+- **Infrastructure Gate (re-checked on 500M `val_sp` confirmatory users):** Both tuned `ItemKNN` and tuned `TorchALS` must significantly beat 500M `Popularity (28d)` on Track A Recall@20 AND NDCG@20 (`paired_user_ci` 95% CI excluding 0). If `TorchALS` still fails on NDCG after extended tuning + recency, `ItemKNN` remains the mandatory Tier 1 bar and `WRMF-NR` (ALS-based) is explicitly reported as a secondary backbone.
+
+### 4. E06a / E06b Scope Split
+- **E06a (this pre-registration — non-sequential families on Yambda-500M):**
+  - **Tier 1 (completion-only):** E04b-tuned `ItemKNN` (primary) and E04b-tuned `TorchALS` (3 seeds).
+  - **Tier 2 (uniform skip negatives, `1–49%`):**
+    - `Filter-only ItemKNN`: E04b-tuned `ItemKNN` masking all training-skipped tracks (`1–49%`) at scoring time.
+    - `Uniform Skip-ItemKNN`: `score = W_pos @ S - beta * (W_skip_uni @ S)` sweeping `beta ∈ {0.1, 0.25, 0.5, 1.0}` on `val_sp`.
+    - `Uniform WRMF-NR` (Wen et al. 2019, `p = 0, c = 1 + alpha_neg * log1p(n_skip_uni)`, strictly `w_neg >= 0`): sweeping `alpha_neg ∈ {0.5, 1.0, 2.0, 5.0}` at E04b-best `(factors*, alpha*, hl*)`, 3 seeds each.
+  - **Tier 3 (familiarity/recency & candidate-pool comparators on E04b-tuned `ItemKNN`):**
+    - **ACT-R base-level activation** ($B_{ui} = \ln \sum_k \text{age\_sec}_k^{-d}$ with $d = 0.5$ fixed a priori, shifted to non-negative profile weights) replacing exponential decay in `ItemKNN` scoring.
+    - **D2 Three-Pool Offsets** (Chen 2026): additive candidate score offsets `(delta_2, delta_3)` for `Pool 2 (known artist, new track)` and `Pool 3 (heard-but-never-completed)` relative to `Pool 1 (new artist)`, tuned on `val_sp` via coarse grid `delta_2, delta_3 ∈ {-0.5, -0.2, 0.0, +0.2, +0.5}` (scaled by per-user score SD).
+  - **Disentangled Skip-Aware Arms (E06a):**
+    - Exhaustive, non-overlapping skip buckets: `0%` zero-dwell; `1–49%` split into `<5s`, `5–15s`, `>=15s`; stratified by `is_organic ∈ {0, 1}` and prior completion count (`0` vs `1+`) of that track at the time of the skip.
+    - Weighting scheme motivated directly by E02–E03 survivors (strongest negative weight `w = 1.0` on unseen `>=15s` rec skips; intermediate `w_mid ∈ {0.25, 0.5}` on unseen `5–15s` rec skips and unseen organic skips; low `w_low ∈ {0.0, 0.1}` on `<5s` skips and familiar `1+` skips; plus a validation-only ablation comparing `w_zero = 0.0` vs `w_zero = w_low` for `0%` plays—expected null per E05).
+    - Evaluated in BOTH `Disentangled Skip-ItemKNN` (sweeping `beta` + weight presets on `val_sp`) and `Disentangled WRMF-NR` (sweeping `alpha_neg` + weight presets on `val_sp`, 3 seeds).
+  - **Selection & GO rule:** Exactly **one** validation-best arm per tier/family is evaluated **once** on 500M `test_sp`. Primary GO bar remains a significant Track A Recall@20 win on confirmatory unseen users over Tier 1, Tier 2, AND Tier 3 (`ItemKNN + D2 offsets`), reported with paired CIs overall, by **C1 clean vs. rec-seeded artist**, by **Pool 1 / Pool 2 / Pool 3**, and with **all-users secondary** plus **exposure-conditioned skip & overlap diagnostics** by `is_organic`.
+- **E06b (GPU From-Scratch SASRec on Yambda-500M):** Deferred to a separate pre-registration (with its own architecture, sequence length, sweep grid, seeds, and selection rule) after E06a concludes.
