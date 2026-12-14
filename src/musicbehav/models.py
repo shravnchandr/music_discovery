@@ -7,16 +7,14 @@ of completed play counts (users x items) and `score(users)` returns float32 scor
 
 from __future__ import annotations
 
-from concurrent.futures import ProcessPoolExecutor
-import multiprocessing as mp
+import os
+import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
 import numpy as np
 import scipy.sparse as sp
-
-
-_KNN_WORKER_STATE: dict[str, object] = {}
 
 
 def _fit_knn_block_sparse(
@@ -65,40 +63,48 @@ def _fit_knn_block_sparse(
     return np.concatenate(r_out), np.concatenate(c_out), np.concatenate(v_out)
 
 
-def _init_knn_spawn_worker(
-    tmpdir: str, wt_shape: tuple[int, int], wn_shape: tuple[int, int], k_eff: int
-) -> None:
-    p = Path(tmpdir)
-    _KNN_WORKER_STATE["Wt"] = sp.csr_matrix(
+def _run_knn_shard_cli() -> None:
+    """Clean subprocess worker for ItemKNN(n_jobs > 1): avoids fork deadlocks and spawn __main__ issues."""
+    td, shard_idx, r_start, r_stop, block, k_eff, n_u, m = (
+        Path(sys.argv[1]),
+        int(sys.argv[2]),
+        int(sys.argv[3]),
+        int(sys.argv[4]),
+        int(sys.argv[5]),
+        int(sys.argv[6]),
+        int(sys.argv[7]),
+        int(sys.argv[8]),
+    )
+    Wt = sp.csr_matrix(
         (
-            np.load(p / "wt_d.npy", mmap_mode="r"),
-            np.load(p / "wt_i.npy", mmap_mode="r"),
-            np.load(p / "wt_p.npy", mmap_mode="r"),
+            np.load(td / "wt_d.npy", mmap_mode="r"),
+            np.load(td / "wt_i.npy", mmap_mode="r"),
+            np.load(td / "wt_p.npy", mmap_mode="r"),
         ),
-        shape=wt_shape,
+        shape=(m, n_u),
         copy=False,
     )
-    _KNN_WORKER_STATE["W_norm"] = sp.csc_matrix(
+    W_norm = sp.csc_matrix(
         (
-            np.load(p / "wn_d.npy", mmap_mode="r"),
-            np.load(p / "wn_i.npy", mmap_mode="r"),
-            np.load(p / "wn_p.npy", mmap_mode="r"),
+            np.load(td / "wn_d.npy", mmap_mode="r"),
+            np.load(td / "wn_i.npy", mmap_mode="r"),
+            np.load(td / "wn_p.npy", mmap_mode="r"),
         ),
-        shape=wn_shape,
+        shape=(n_u, m),
         copy=False,
     )
-    _KNN_WORKER_STATE["k_eff"] = k_eff
-
-
-def _knn_spawn_worker(bounds: tuple[int, int]) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    start, stop = bounds
-    return _fit_knn_block_sparse(
-        _KNN_WORKER_STATE["Wt"],  # type: ignore[arg-type]
-        _KNN_WORKER_STATE["W_norm"],  # type: ignore[arg-type]
-        start,
-        stop,
-        int(_KNN_WORKER_STATE["k_eff"]),  # type: ignore[arg-type]
-    )
+    rs, cs, vs = [], [], []
+    for s in range(r_start, r_stop, block):
+        e = min(s + block, r_stop)
+        rb, cb, vb = _fit_knn_block_sparse(Wt, W_norm, s, e, k_eff)
+        if rb.size:
+            rs.append(rb)
+            cs.append(cb)
+            vs.append(vb)
+    r_out = np.concatenate(rs) if rs else np.empty(0, dtype=np.int32)
+    c_out = np.concatenate(cs) if cs else np.empty(0, dtype=np.int32)
+    v_out = np.concatenate(vs) if vs else np.empty(0, dtype=np.float32)
+    np.savez(td / f"shard_{shard_idx}.npz", r=r_out, c=c_out, v=v_out)
 
 
 def weight_matrix(X: sp.csr_matrix, how: str = "log") -> sp.csr_matrix:
@@ -230,7 +236,9 @@ class ItemKNN:
         rows, cols, vals = [], [], []
 
         if self.n_jobs > 1 and len(bounds) > 1:
-            # Use `spawn` + read-only memmap to avoid CUDA/Polars multi-thread fork deadlocks and RAM duplication
+            # Clean independent subprocesses + read-only memmap: works in Jupyter/nbclient,
+            # avoids CUDA/Polars fork deadlocks and spawn __main__ re-import errors.
+            n_workers = min(self.n_jobs, len(bounds))
             with tempfile.TemporaryDirectory(prefix="itemknn_") as td:
                 p = Path(td)
                 np.save(p / "wt_d.npy", Wt.data)
@@ -239,19 +247,39 @@ class ItemKNN:
                 np.save(p / "wn_d.npy", W_norm.data)
                 np.save(p / "wn_i.npy", W_norm.indices)
                 np.save(p / "wn_p.npy", W_norm.indptr)
-                ctx = mp.get_context("spawn")
-                with ProcessPoolExecutor(
-                    max_workers=min(self.n_jobs, len(bounds)),
-                    mp_context=ctx,
-                    initializer=_init_knn_spawn_worker,
-                    initargs=(td, Wt.shape, W_norm.shape, k_eff),
-                ) as ex:
-                    # Collect strictly in block index order so S is bit-identical to n_jobs=1
-                    for rb, cb, vb in ex.map(_knn_spawn_worker, bounds):
-                        if rb.size:
-                            rows.append(rb)
-                            cols.append(cb)
-                            vals.append(vb)
+                # Partition rows cleanly on block boundaries into `n_workers` contiguous shards
+                n_blocks = len(bounds)
+                procs = []
+                for w_idx in range(n_workers):
+                    b_lo = (w_idx * n_blocks) // n_workers
+                    b_hi = ((w_idx + 1) * n_blocks) // n_workers
+                    r_lo = bounds[b_lo][0]
+                    r_hi = bounds[b_hi - 1][1]
+                    cmd = [
+                        sys.executable,
+                        "-c",
+                        "from musicbehav.models import _run_knn_shard_cli; _run_knn_shard_cli()",
+                        td,
+                        str(w_idx),
+                        str(r_lo),
+                        str(r_hi),
+                        str(self.block),
+                        str(k_eff),
+                        str(W_norm.shape[0]),
+                        str(m),
+                    ]
+                    procs.append(subprocess.Popen(cmd, env=os.environ.copy()))
+                for proc in procs:
+                    rc = proc.wait()
+                    if rc != 0:
+                        raise RuntimeError(f"ItemKNN worker subprocess failed with exit code {rc}")
+                # Assemble strictly in shard index order -> bit-identical to n_jobs=1
+                for w_idx in range(n_workers):
+                    sh = np.load(p / f"shard_{w_idx}.npz")
+                    if sh["r"].size:
+                        rows.append(sh["r"])
+                        cols.append(sh["c"])
+                        vals.append(sh["v"])
         else:
             for start, stop in bounds:
                 rb, cb, vb = _fit_knn_block_sparse(Wt, W_norm, start, stop, k_eff)
