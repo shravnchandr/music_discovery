@@ -15,17 +15,15 @@ Running log of hypotheses, diagnostics, model changes, and results for **music-s
 
 ---
 
-## E01 · Initial Behavioral Diagnostics (`01_yambda_diagnostics.ipynb`, superseded by E02 controls)
+## E01 · Initial Behavioral Diagnostics (`01_yambda_diagnostics.ipynb`) — **SUPERSEDED**
 
-Exploratory scan on 46.5M listens using a global day-30 warm-up (36.8M events). Established basic event mix (51.7% organic, 36.6% skips `<50%`), raw heterogeneity across skip regimes (30d return ranging from 9.2% for `rec novel <30s` to 61.9% for `organic familiar`), and flagged four design confounders addressed directly in E02:
-1. Global warm-up mislabelled late-starting users' existing favourites as unseen.
-2. Comparing familiar skips to unseen skips confounded skip meaning with baseline familiarity.
-3. Dislikes are concentrated in a minority of active dislikers (needs active-disliker paired analysis).
-4. Unstratified exposure curves (1→6) and naive pre-vs-comeback bounce confounded satiation/recovery with shifting `is_organic` share, survivorship selection, and monotone exposure decay.
+> **Superseded by E02–E03.** E01 used a global day-30 warm-up (misclassifying late-starting users' favourites as unseen), compared skips across familiarity levels without equal-familiarity baselines, pooled dislikes across all users, and did not stratify exposure/dormancy curves by context. Do not cite E01 figures (such as "organic familiar skips return 61.9% > completed listens"). Kept only as the historical record of the first pipeline scan.
 
 ---
 
-## E02 · De-Confounded Behavioral Diagnostics & Audio Session Context (`02_controlled_diagnostics_and_audio.ipynb`)
+## E02 · De-Confounded Behavioral Diagnostics & Audio Session Context (`02_controlled_diagnostics_and_audio.ipynb`) — **EXPLORATORY**
+
+*(No pre-registered stop/go criteria; treat all E02 findings as exploratory pending E03 confound checks.)*
 
 **Setup:** Per-user 30d warm-up + 30d uniform lookahead → **34,233,695** observation events across **8,163 users** (**28,308,126** events, 82.7%, have full causal audio context: `cos_sess` to previous completed track in the same session + `cos_long` to user's strictly past 30d warm-up centroid). Active dislikers (`>=5` dislikes): **2,169 users** (14.5M events).
 
@@ -102,11 +100,17 @@ Exploratory scan on 46.5M listens using a global day-30 warm-up (36.8M events). 
 | 1 (organic) | `30–60d` | 6,113 | 65.69 | −0.63 [−1.17, −0.04] | 35.47% | +0.86pp [+0.27, +1.50] |
 | 1 (organic) | `60d+` | 5,400 | 65.48 | **−1.16 [−1.82, −0.51]** | 35.86% | **+1.60pp [+0.87, +2.27]** |
 
-### Conclusions & Architectural Implications
+### Conclusions (Exploratory) & Remaining Confounds
 
-1. **Familiarity + dwell time govern long-term skip meaning (Test A):** Controlling for baseline familiarity and per-user warm-up, skipping an unseen track cuts 30d organic return in half (`user_ratio ≈ 0.50`), whereas skipping a `10+`-familiar track cuts it by only ~8–11% (`0.89–0.92`). Explicit dislikes among active dislikers drop 3.6× with familiarity and peak at **15–60s dwell** (nearly 2× instant `0–5s` skips).
-2. **Audio session distance drives *in-session skips*, less so long-term skip meaning (Test B):** Skipped tracks are strongly farther acoustically from the immediately preceding completed track (`cos_sess` −0.045 rec / −0.093 organic, ~2× the `cos_long` shift), and `Q1 (taste > sess)` unseen skips draw significantly fewer explicit dislikes (2.11% vs. 2.46–2.59%). However, once controlling for `cos_long`, `acoustic_shift` leaves the relative `skip/comp` organic return ratio flat (~0.48–0.50). **Takeaway:** audio embeddings should feed **short-term session transition / skip-risk modeling**, while **familiarity + dwell + `is_organic`** should weight long-term negative updates.
-3. **Satiation is *asymmetric* between pushed vs. self-chosen listening (Tests C & D):**
-   - On **recommender feeds (`is_organic = 0`)**, re-serving a familiar track (`3–9` prior completions) within `<1d` or after `1–3` plays in the last 7d causes massive satiation (**+5.5pp skips** on density, **+10.4pp skips** at `<1d` vs. `7–30d`!). Recovery follows a clean **inverted-U** peaking at **7–30 days** (`+10.27pp` depth), then gently cooling at `60d+` (`+8.34pp`).
-   - On **organic listening (`is_organic = 1`)**, high recent density (`4+` in 7d) is an **active binge** (`+2.55pp` depth, `−2.81pp` skips), and long gaps (`30–60d+`) show **gradual taste cooling** (`−1.16pp`), not nostalgia bounce.
-4. **Caveats:** Single platform (Yandex Music, mostly Russian-speaking market), 10k sampled users; `is_organic = 1` includes editorial/chart surfaces; audio embeddings cover 93.4% of unique tracks (96.9% of listens).
+1. **Test A — Skips predict lower return at every familiarity level:** Within the same user and familiarity bin, skips have strictly lower 30-day organic return than completed plays for both recommended and organic listens (directly correcting E01's claim that treating skips as negative "punishes favourites").
+   - For **recommended plays (`is_organic = 0`)**, the paired absolute gap is essentially **flat** across familiarity (`−3.86, −3.33, −4.05, −4.49 pp`); the *ratio* moves toward 1 (`0.497 → 0.887`) only because the baseline return rate rises with familiarity.
+   - For **organic plays (`is_organic = 1`)**, the paired absolute gap *does* shrink with familiarity (`−13.39 → −6.18 pp`, ratio `0.512 → 0.918`).
+   - Among active dislikers (`>=5` dislikes), explicit dislike rates on skips fall monotonically with familiarity (`2.25% → 0.63%` rec), and by dwell time **plateau from 15 s onward** (`1.44%` at `0–5s` → `2.11%` at `5–15s` → `2.68%, 2.78%, 2.59%` at `15–30s / 30–60s / 60s+`).
+2. **Test B — Audio acoustic-shift hypothesis is NULL:** On the pre-stated question (does `acoustic_shift = cos_sess − cos_long` separate context skips from taste skips?), the per-user `skip/comp` organic return ratio is flat across quartiles (`0.490, 0.478, 0.478, 0.497`), and active-disliker dislike differences are small (`0.34–0.48 pp`) and non-monotonic across Q2–Q4. Raw `cos_sess` differences (`−0.02` to `−0.09`) lack a scale benchmark and do not control for same-artist continuity. No evidence here yet to add audio features to session models.
+3. **Test C — Satiation asymmetry is confounded by context migration and skip-counting:**
+   - The sharper recommended exposure drop (`−8.92 pp`) vs. organic (`−1.84 pp`) may reflect tracks a user likes migrating from recommended to organic plays (39% of tracks switch context across plays 1–6), leaving less-liked tracks in later recommended plays.
+   - `recent_7d_plays` counted prior skips and same-session repeats, so the recommended density dip (`−5.2` to `−5.5 pp`) may partly reflect skip clustering rather than completion-driven satiation.
+   - By contrast, the **organic `4+` play binge result** (`+2.55 pp` depth, `−2.81 pp` skips) is solid, since skip-clustering bias works *against* it.
+4. **Test D — Plateau after ~1 week, not an inverted-U, and no nostalgia bounce:** On recommended plays, gap gains plateau from `1–7d` onward (`+9.06, +10.27, +9.20, +8.34 pp` with overlapping CIs) relative to a weak `<1d` reference group (40% skips from rapid feed repeats). On organic plays, long gaps (`30–60d+`) are slightly shallower (`−0.63, −1.16 pp`), showing no nostalgia bounce.
+5. **Remaining caveats (addressed directly in E03):** Context migration across exposures 1–6; `recent_7d_plays` including prior skips and same-session repeats; same-artist continuity in `cos_sess`; `0%` play-ratio listens lumped into skips; active dislikers defined using dislikes from the full log (future leakage); single platform (Yandex Music) and 10k user sample; `is_organic = 1` includes editorial/chart surfaces. Also fixed after E02: (a) `prepare_listens` previously joined `artist_map` *after* `.sort()`, allowing Polars' lazy hash-join to reorder a small fraction of rows (~0.06% in synthetic check)—fixed to sort *after* the join with a monotonic invariant test; (b) Kaggle cache moved to `/kaggle/temp` so caches never download as kernel output.
+
