@@ -1,0 +1,32 @@
+[project]
+name = "music_research"
+version = "0.1.0"
+description = "Music-specific behavioral modeling: skip disentanglement, satiation, and rediscovery"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "huggingface-hub>=0.30.0",
+    "matplotlib>=3.10.0",
+    "numpy>=2.2.0",
+    "polars>=1.25.0",
+    "pyarrow>=19.0.0",
+    "scipy>=1.15.0",
+    "tqdm>=4.67.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.12.10,<0.13.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "ipykernel>=6.29.0",
+    "jupyterlab>=4.3.0",
+    "nbclient>=0.10.0",
+    "nbconvert>=7.16.0",
+    "nbformat>=5.10.0",
+    "pytest>=8.3.0",
+]
+
+[tool.uv.build-backend]
+module-name = "musicbehav"
