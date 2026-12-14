@@ -1,0 +1,151 @@
+import numpy as np
+import scipy.sparse as sp
+
+from musicbehav import benchmark, data, gpu_models, models
+
+
+def test_torch_als_matches_cpu_als_identically():
+    """Required guardrail: verify PyTorch ALS matches CPU models.ALS with identical init."""
+    rng = np.random.default_rng(12)
+    X = sp.csr_matrix(rng.poisson(0.5, size=(45, 35)).astype(np.float32))
+    # Ensure one empty user row to verify zero-row handling matches
+    X = X.tolil()
+    X[0, :] = 0.0
+    X = X.tocsr()
+
+    cpu = models.ALS(factors=16, alpha=3.0, reg=10.0, iterations=8, cg_steps=6, min_users=2, seed=5).fit(X)
+    gpu = gpu_models.TorchALS(
+        factors=16, alpha=3.0, reg=10.0, iterations=8, cg_steps=6, min_users=2, seed=5, device="cpu"
+    ).fit(X)
+
+    assert np.array_equal(cpu.items, gpu.items)
+    assert np.allclose(cpu.user_factors, gpu.user_factors, atol=1e-4)
+    assert np.allclose(cpu.item_factors, gpu.item_factors, atol=1e-4)
+    s_cpu = cpu.score(np.arange(X.shape[0]))[:, cpu.items]
+    s_gpu = gpu.score(np.arange(X.shape[0]))[:, gpu.items]
+    assert np.allclose(s_cpu, s_gpu, atol=1e-4)
+
+
+def test_torch_wrmf_nr_matches_exact_per_row_solve():
+    """Verify WRMF-NR (p=0, c = 1 + w_neg on skipped items) matches exact per-row np.linalg.solve."""
+    rng = np.random.default_rng(9)
+    X_pos = sp.csr_matrix(rng.poisson(0.5, size=(30, 24)).astype(np.float32))
+    X_neg = sp.csr_matrix((rng.random((30, 24)) < 0.25).astype(np.float32) * 2.5)
+
+    factors, alpha, reg = 8, 2.0, 5.0
+    m = gpu_models.TorchALS(
+        factors=factors, alpha=alpha, reg=reg, iterations=6, cg_steps=16, min_users=2, seed=2, device="cpu"
+    ).fit(X_pos, X_neg=X_neg)
+
+    # Exact per-row solve reference on the exact same combined weights
+    W_tot, W_rhs = gpu_models._build_combined_weights(X_pos, X_neg, alpha, "log", m.items)
+    Wt_tot, Wt_rhs = W_tot.T.tocsr(), W_rhs.T.tocsr()
+
+    r2 = np.random.default_rng(2)
+    U = (r2.standard_normal((X_pos.shape[0], factors)) * 0.01).astype(np.float32)
+    V = (r2.standard_normal((m.items.size, factors)) * 0.01).astype(np.float32)
+
+    def exact_wrmf_step(M_tot: sp.csr_matrix, M_rhs: sp.csr_matrix, Y: np.ndarray) -> np.ndarray:
+        YtY = Y.T.astype(np.float64) @ Y.astype(np.float64) + reg * np.eye(factors)
+        out = np.zeros((M_tot.shape[0], factors), dtype=np.float32)
+        for u in range(M_tot.shape[0]):
+            lo, hi = M_tot.indptr[u], M_tot.indptr[u + 1]
+            if lo == hi:
+                continue
+            idx, w = M_tot.indices[lo:hi], M_tot.data[lo:hi].astype(np.float64)
+            Yu = Y[idx].astype(np.float64)
+            A = YtY + (Yu.T * w) @ Yu
+            rlo, rhi = M_rhs.indptr[u], M_rhs.indptr[u + 1]
+            if rlo < rhi:
+                b = Y[M_rhs.indices[rlo:rhi]].astype(np.float64).T @ M_rhs.data[rlo:rhi].astype(np.float64)
+            else:
+                b = np.zeros(factors, dtype=np.float64)
+            out[u] = np.linalg.solve(A, b)
+        return out
+
+    for _ in range(6):
+        U = exact_wrmf_step(W_tot, W_rhs, V)
+        V = exact_wrmf_step(Wt_tot, Wt_rhs, U)
+
+    assert np.allclose(m.user_factors, U, atol=1e-3)
+    assert np.allclose(m.item_factors, V, atol=1e-3)
+
+
+def test_recommend_gpu_matches_cpu_recommend_incl_zero_user():
+    rng = np.random.default_rng(4)
+    X = sp.csr_matrix(rng.poisson(0.4, size=(30, 40)).astype(np.float32)).tolil()
+    X[0, :] = 0.0  # zero-factor user
+    X = X.tocsr()
+
+    m = gpu_models.TorchALS(factors=8, alpha=2.0, reg=5.0, iterations=5, cg_steps=6, min_users=2, seed=1, device="cpu").fit(X)
+    users = np.arange(30, dtype=np.int32)
+    r_cpu = benchmark.recommend(m.score, users, k=10, exclude=X, tie_seed=7, batch=8)
+    r_gpu = m.recommend_gpu(users, k=10, exclude=X, tie_seed=7, batch=8)
+    assert np.array_equal(r_cpu, r_gpu)
+
+
+def test_lazy_split_matches_eager_split_identically():
+    events, _, _ = data.make_synthetic_yambda(n_users=40, n_items=100, days=90, seed=19)
+    val_e, test_e = benchmark.standard_splits(events, window_days=14, gap_sec=1800)
+    val_l, test_l = benchmark.standard_splits_lazy(events.lazy(), window_days=14, gap_sec=1800)
+
+    for se, sl in ((val_e, val_l), (test_e, test_l)):
+        assert np.array_equal(se.user_ids, sl.user_ids)
+        assert np.array_equal(se.item_ids, sl.item_ids)
+        assert (se.train_comp - sl.train_comp).nnz == 0
+        assert (se.eval_org_new - sl.eval_org_new).nnz == 0
+        assert (se.eval_all_new - sl.eval_all_new).nnz == 0
+        assert (se.eval_org_all - sl.eval_org_all).nnz == 0
+        assert (se.eval_skips - sl.eval_skips).nnz == 0
+        assert (se.eval_dislikes - sl.eval_dislikes).nnz == 0
+        assert np.array_equal(se.users_org_new, sl.users_org_new)
+
+    # Decayed profile lazy == eager
+    dp_e = benchmark.decayed_profile(test_e.train_listens, test_e.train_end, test_e.train_comp.shape, 7.0)
+    dp_l = benchmark.decayed_profile_lazy(events.lazy(), test_l, 7.0)
+    assert np.allclose(dp_e.toarray(), dp_l.toarray(), atol=1e-5)
+
+    # Recent window lazy == eager
+    rw_e = benchmark.recent_window_matrix(test_e.train_listens, test_e.train_end, test_e.train_comp.shape, 28)
+    rw_l = benchmark.recent_window_matrix_lazy(events.lazy(), test_l, 28)
+    assert (rw_e - rw_l).nnz == 0
+
+
+def test_itemknn_recommend_sparse_and_pop_fast_match_dense_recommend():
+    rng = np.random.default_rng(21)
+    X = sp.csr_matrix(rng.poisson(0.35, size=(40, 50)).astype(np.float32)).tolil()
+    X[:, 42:] = 0.0  # make last 8 items unmodelled (< min_users)
+    X[0, :] = 0.0  # empty-profile user -> exercises tie-order fill among modelled items
+    X[1, :38] = 1.0  # only 4 modelled + 8 unmodelled = 12 non-excluded items -> exercises unmodelled fallback for k=10
+    X[1, 38:] = 0.0
+    X = X.tocsr()
+    prof = sp.csr_matrix(rng.poisson(0.25, size=(40, 50)).astype(np.float32)).tolil()
+    prof[0, :] = 0.0
+    prof = prof.tocsr()
+
+    users = np.arange(40, dtype=np.int32)
+    knn = models.ItemKNN(k=15, min_users=2, block=16).fit(X)
+    r_dense = benchmark.recommend(knn.score, users, k=10, exclude=X, tie_seed=11, batch=12)
+    r_sparse = knn.recommend_sparse(users, k=10, exclude=X, tie_seed=11, batch=12)
+    assert np.array_equal(r_dense, r_sparse)
+
+    r_prof_dense = benchmark.recommend(lambda u: knn.score_with(prof, u), users, k=10, exclude=X, tie_seed=13, batch=12)
+    r_prof_sparse = knn.recommend_sparse(users, k=10, profile=prof, exclude=X, tie_seed=13, batch=12)
+    assert np.array_equal(r_prof_dense, r_prof_sparse)
+
+    pop = models.Popularity(by="users").fit(X)
+    p_dense = benchmark.recommend(pop.score, users, k=10, exclude=X, tie_seed=17, batch=12)
+    p_fast = pop.recommend_fast(users, k=10, exclude=X, tie_seed=17)
+    assert np.array_equal(p_dense, p_fast)
+
+
+def test_filter_eval_users_excludes_original_uids():
+    events, _, _ = data.make_synthetic_yambda(n_users=25, n_items=60, days=70, seed=5)
+    _, test_sp = benchmark.standard_splits_lazy(events.lazy(), window_days=14, gap_sec=1800)
+    eval_u = test_sp.users_org_new
+    assert eval_u.size > 4
+    ex_uids = test_sp.user_ids[eval_u[:3]]
+    kept = benchmark.filter_eval_users(test_sp, eval_u, ex_uids)
+    assert kept.size == eval_u.size - 3
+    assert np.array_equal(kept, eval_u[3:])
+    assert not np.isin(test_sp.user_ids[kept], ex_uids).any()

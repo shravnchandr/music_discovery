@@ -1,0 +1,320 @@
+"""PyTorch GPU-accelerated Implicit ALS / WRMF-NR and GPU batched top-k scoring.
+
+Designed to match `musicbehav.models.ALS` identically when `X_neg=None`, and to extend cleanly
+to Wen et al. (2019) WRMF-NR (`p = 0, c = 1 + w_neg` with `w_neg >= 0`, strictly positive
+semi-definite normal equations — never negative confidence).
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import scipy.sparse as sp
+import torch
+
+from .models import weight_matrix
+
+
+def gpu_env_info() -> dict[str, object]:
+    """Return PyTorch/CUDA/GPU metadata to log in every GPU notebook."""
+    cuda_ok = torch.cuda.is_available()
+    return {
+        "torch_version": torch.__version__,
+        "cuda_available": cuda_ok,
+        "cuda_version": torch.version.cuda,
+        "device_name": torch.cuda.get_device_name(0) if cuda_ok else "cpu",
+        "device_count": torch.cuda.device_count() if cuda_ok else 0,
+    }
+
+
+def _build_combined_weights(
+    X_pos: sp.csr_matrix,
+    X_neg: sp.csr_matrix | None,
+    alpha: float,
+    weighting: str,
+    items: np.ndarray,
+) -> tuple[sp.csr_matrix, sp.csr_matrix]:
+    """Build `(W_total, W_pos_rhs)` over `items`:
+
+    - `W_pos`: `alpha * weight(X_pos[:, items])` (confidence excess on positive entries, `p = 1`).
+    - `W_neg`: non-negative confidence excess on never-completed skipped entries (`p = 0`).
+      Any overlap with `X_pos` is zeroed out so positives always win (`p = 1`).
+    - `W_total = W_pos + W_neg`: total confidence excess `(C - I)` entering the LHS operator `A`.
+    - `W_pos_rhs = binary(W_pos) + W_pos`: exact `(1 + W_pos)` entering the RHS `B = W_pos_rhs @ Y`.
+    """
+    W_pos = weight_matrix(X_pos[:, items].tocsr(), weighting)
+    W_pos.data *= np.float32(alpha)
+    W_pos.eliminate_zeros()
+
+    W_pos_rhs = W_pos.copy()
+    if W_pos_rhs.nnz:
+        W_pos_rhs.data = W_pos_rhs.data + np.float32(1.0)
+
+    if X_neg is None:
+        return W_pos, W_pos_rhs
+
+    W_neg = X_neg[:, items].astype(np.float32, copy=True).tocsr()
+    if W_neg.nnz:
+        if (W_neg.data < 0).any():
+            raise ValueError("WRMF-NR requires non-negative skip confidence excess (X_neg >= 0)")
+        # Exclude any (u, i) that is already a positive completion
+        if W_pos.nnz:
+            pos_bin = W_pos.copy()
+            pos_bin.data[:] = 1.0
+            W_neg = (W_neg - W_neg.multiply(pos_bin)).tocsr()
+            W_neg.eliminate_zeros()
+
+    W_total = (W_pos + W_neg).tocsr()
+    W_total.eliminate_zeros()
+    return W_total, W_pos_rhs
+
+
+class TorchALS:
+    """PyTorch GPU Conjugate-Gradient Implicit ALS & WRMF-NR.
+
+    When `X_neg=None`, minimizes the exact same Hu–Koren–Volinsky objective as `models.ALS`
+    and uses the exact same NumPy `default_rng(seed)` Gaussian initialization (verified in
+    `tests/test_gpu_models.py` against `models.ALS` and exact per-row solves).
+    """
+
+    def __init__(
+        self,
+        factors: int = 64,
+        alpha: float = 1.0,
+        reg: float = 10.0,
+        iterations: int = 10,
+        cg_steps: int = 4,
+        weighting: str = "log",
+        min_users: int = 5,
+        seed: int = 0,
+        chunk_nnz: int = 4_000_000,
+        device: str | None = None,
+    ):
+        self.factors = factors
+        self.alpha = alpha
+        self.reg = reg
+        self.iterations = iterations
+        self.cg_steps = cg_steps
+        self.weighting = weighting
+        self.min_users = min_users
+        self.seed = seed
+        self.chunk_nnz = chunk_nnz
+        self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
+
+    def _cg_half_step(
+        self,
+        rows_np: np.ndarray,
+        cols_np: np.ndarray,
+        w_np: np.ndarray,
+        rhs_rows_np: np.ndarray,
+        rhs_cols_np: np.ndarray,
+        rhs_w_np: np.ndarray,
+        has_obs_np: np.ndarray,
+        X_cur: torch.Tensor,
+        Y: torch.Tensor,
+    ) -> torch.Tensor:
+        """Solve `(Y^T Y + reg*I + Y^T (C_u - I) Y) x_u = Y^T C_u p_u` on GPU via chunked batched CG."""
+        dev = Y.device
+        f = Y.shape[1]
+        n_rows = X_cur.shape[0]
+        # Compute Y^T Y + reg*I in float64 for numerical stability, then cast to float32
+        YtY_reg = (Y.to(torch.float64).T @ Y.to(torch.float64) + self.reg * torch.eye(f, dtype=torch.float64, device=dev)).to(torch.float32)
+
+        # RHS: B[u] = sum_{i in pos_u} (1 + w_pos_ui) * Y[i]
+        B = torch.zeros((n_rows, f), dtype=torch.float32, device=dev)
+        n_rhs = rhs_w_np.size
+        for s in range(0, n_rhs, self.chunk_nnz):
+            e = min(s + self.chunk_nnz, n_rhs)
+            r_t = torch.from_numpy(rhs_rows_np[s:e]).to(dev, dtype=torch.long)
+            c_t = torch.from_numpy(rhs_cols_np[s:e]).to(dev, dtype=torch.long)
+            w_t = torch.from_numpy(rhs_w_np[s:e]).to(dev, dtype=torch.float32)
+            B.index_add_(0, r_t, Y[c_t] * w_t.unsqueeze(1))
+
+        has_obs = torch.from_numpy(has_obs_np).to(dev)
+        X = X_cur.clone()
+        X[~has_obs] = 0.0
+
+        nnz = w_np.size
+
+        def apply_A(V: torch.Tensor) -> torch.Tensor:
+            out = V @ YtY_reg
+            if nnz == 0:
+                return out
+            for s in range(0, nnz, self.chunk_nnz):
+                e = min(s + self.chunk_nnz, nnz)
+                r_t = torch.from_numpy(rows_np[s:e]).to(dev, dtype=torch.long)
+                c_t = torch.from_numpy(cols_np[s:e]).to(dev, dtype=torch.long)
+                w_t = torch.from_numpy(w_np[s:e]).to(dev, dtype=torch.float32)
+                Y_c = Y[c_t]
+                dots = (V[r_t] * Y_c).sum(dim=1) * w_t
+                out.index_add_(0, r_t, Y_c * dots.unsqueeze(1))
+            return out
+
+        R_res = B - apply_A(X)
+        R_res[~has_obs] = 0.0
+        P = R_res.clone()
+        rs_old = (R_res * R_res).sum(dim=1)
+
+        for _ in range(self.cg_steps):
+            if float(rs_old.max()) < 1e-12:
+                break
+            AP = apply_A(P)
+            pAp = (P * AP).sum(dim=1)
+            step = torch.where((rs_old > 1e-12) & (pAp > 1e-12), rs_old / torch.clamp(pAp, min=1e-12), torch.zeros_like(rs_old))
+            X.add_(P * step.unsqueeze(1))
+            R_res.sub_(AP * step.unsqueeze(1))
+            R_res[~has_obs] = 0.0
+            rs_new = (R_res * R_res).sum(dim=1)
+            beta = torch.where(rs_old > 1e-12, rs_new / torch.clamp(rs_old, min=1e-12), torch.zeros_like(rs_old))
+            P = R_res + P * beta.unsqueeze(1)
+            rs_old = rs_new
+
+        X[~has_obs] = 0.0
+        return X
+
+    def fit(self, X_pos: sp.csr_matrix, X_neg: sp.csr_matrix | None = None) -> "TorchALS":
+        """Fit ALS (`X_neg=None`) or WRMF-NR (`X_neg` = non-negative skip confidence excess)."""
+        self.n_items = X_pos.shape[1]
+        listeners = np.asarray((X_pos > 0).sum(axis=0)).ravel()
+        self.items = np.flatnonzero(listeners >= self.min_users).astype(np.int32)
+        m = self.items.size
+        n_users = X_pos.shape[0]
+
+        # Identical NumPy RNG init as CPU models.ALS so CPU/GPU equivalence is exact
+        rng = np.random.default_rng(self.seed)
+        U_init = (rng.standard_normal((n_users, self.factors)) * 0.01).astype(np.float32)
+        V_init = (rng.standard_normal((m, self.factors)) * 0.01).astype(np.float32)
+
+        if m == 0:
+            self.user_factors = U_init
+            self.item_factors = V_init
+            return self
+
+        W_tot, W_rhs = _build_combined_weights(X_pos, X_neg, self.alpha, self.weighting, self.items)
+        Wt_tot = W_tot.T.tocsr()
+        Wt_rhs = W_rhs.T.tocsr()
+
+        u_rows = np.repeat(np.arange(n_users, dtype=np.int32), np.diff(W_tot.indptr))
+        u_rhs_rows = np.repeat(np.arange(n_users, dtype=np.int32), np.diff(W_rhs.indptr))
+        u_has_obs = np.diff(W_tot.indptr) > 0
+
+        i_rows = np.repeat(np.arange(m, dtype=np.int32), np.diff(Wt_tot.indptr))
+        i_rhs_rows = np.repeat(np.arange(m, dtype=np.int32), np.diff(Wt_rhs.indptr))
+        i_has_obs = np.diff(Wt_tot.indptr) > 0
+
+        dev = torch.device(self.device)
+        U = torch.from_numpy(U_init).to(dev)
+        V = torch.from_numpy(V_init).to(dev)
+
+        with torch.no_grad():
+            for _ in range(self.iterations):
+                U = self._cg_half_step(
+                    u_rows, W_tot.indices, W_tot.data, u_rhs_rows, W_rhs.indices, W_rhs.data, u_has_obs, U, V
+                )
+                V = self._cg_half_step(
+                    i_rows, Wt_tot.indices, Wt_tot.data, i_rhs_rows, Wt_rhs.indices, Wt_rhs.data, i_has_obs, V, U
+                )
+
+        self.user_factors = U.cpu().numpy()
+        self.item_factors = V.cpu().numpy()
+        return self
+
+    def score(self, users: np.ndarray) -> np.ndarray:
+        out = np.full((len(users), self.n_items), -np.inf, dtype=np.float32)
+        if self.items.size:
+            out[:, self.items] = self.user_factors[users] @ self.item_factors.T
+        return out
+
+    def recommend_gpu(
+        self,
+        users: np.ndarray,
+        k: int = 20,
+        *,
+        exclude: sp.csr_matrix | None = None,
+        tie_seed: int = 0,
+        batch: int = 256,
+    ) -> np.ndarray:
+        """Fast GPU batched top-k recommendation over modelled items with excluded-item guard.
+
+        Uses a fixed seeded random permutation over `0..n_items-1` to break any exact score ties
+        deterministically (and fills from non-excluded unmodelled items if fewer than `k` modelled
+        items remain).
+        """
+        users = np.asarray(users, dtype=np.int32)
+        out = np.empty((users.size, k), dtype=np.int32)
+        m = self.items.size
+
+        rng = np.random.default_rng(tie_seed)
+        tie_order = rng.permutation(self.n_items).astype(np.int32)
+        tie_rank = np.empty(self.n_items, dtype=np.int32)
+        tie_rank[tie_order] = np.arange(self.n_items, dtype=np.int32)
+
+        # Map original item_id -> position in self.items (-1 if unmodelled)
+        item_to_pos = np.full(self.n_items, -1, dtype=np.int32)
+        item_to_pos[self.items] = np.arange(m, dtype=np.int32)
+        is_mod = np.zeros(self.n_items, dtype=bool)
+        is_mod[self.items] = True
+        mod_tie_order = tie_order[is_mod[tie_order]]
+        unmod_tie_order = tie_order[~is_mod[tie_order]]
+
+        dev = torch.device(self.device)
+        V_t = torch.from_numpy(self.item_factors).to(dev)
+        U_all = self.user_factors
+
+        with torch.no_grad():
+            for start in range(0, users.size, batch):
+                stop = min(start + batch, users.size)
+                ub = users[start:stop]
+                U_b = torch.from_numpy(U_all[ub]).to(dev)
+                scores = U_b @ V_t.T  # (B, m)
+
+                ex_rows = None
+                if exclude is not None:
+                    ex = exclude[ub]
+                    ex_rows = []
+                    for r in range(len(ub)):
+                        cols = ex.indices[ex.indptr[r] : ex.indptr[r + 1]]
+                        ex_rows.append(cols)
+                        if cols.size:
+                            pos = item_to_pos[cols]
+                            pos = pos[pos >= 0]
+                            if pos.size:
+                                scores[r, torch.from_numpy(pos).to(dev, dtype=torch.long)] = float("-inf")
+
+                k_fetch = min(k, m)
+                top_vals, top_pos = torch.topk(scores, k_fetch, dim=1, largest=True, sorted=True)
+                tv_np = top_vals.cpu().numpy()
+                tp_np = top_pos.cpu().numpy()
+
+                for r in range(len(ub)):
+                    is_zero_u = float(np.dot(U_all[ub[r]], U_all[ub[r]])) == 0.0
+                    finite = np.isfinite(tv_np[r])
+                    if (not is_zero_u) and finite.all() and k_fetch == k:
+                        row_items = self.items[tp_np[r]]
+                        order_r = np.lexsort((tie_rank[row_items], -tv_np[r]))
+                        out[start + r] = row_items[order_r]
+                    else:
+                        # Zero-factor user (all modelled items tie at 0) or < k finite modelled items:
+                        # fill strictly by tie_order among non-excluded items (modelled first for zero-u).
+                        picked = np.empty(0, dtype=np.int32) if is_zero_u else self.items[tp_np[r][finite]]
+                        if picked.size:
+                            order_p = np.lexsort((tie_rank[picked], -tv_np[r][finite]))
+                            picked = picked[order_p]
+                        need = k - picked.size
+                        blocked = set(picked.tolist())
+                        if ex_rows is not None and ex_rows[r].size:
+                            blocked.update(ex_rows[r].tolist())
+                        fill = np.empty(need, dtype=np.int32)
+                        filled = 0
+                        seq_list = (mod_tie_order, unmod_tie_order) if is_zero_u else (tie_order,)
+                        for seq in seq_list:
+                            for item in seq:
+                                iv = int(item)
+                                if iv not in blocked:
+                                    fill[filled] = iv
+                                    filled += 1
+                                    if filled == need:
+                                        break
+                            if filled == need:
+                                break
+                        out[start + r] = np.concatenate([picked, fill])[:k]
+        return out

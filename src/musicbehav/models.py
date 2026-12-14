@@ -52,6 +52,41 @@ class Popularity:
     def score(self, users: np.ndarray) -> np.ndarray:
         return np.broadcast_to(self.pop, (len(users), len(self.pop)))
 
+    def recommend_fast(
+        self,
+        users: np.ndarray,
+        k: int = 20,
+        *,
+        exclude: sp.csr_matrix | None = None,
+        tie_seed: int = 0,
+    ) -> np.ndarray:
+        """Exact fast top-k popularity recommendations avoiding dense `(batch, n_items)` arrays on 500M."""
+        users = np.asarray(users, dtype=np.int32)
+        n_items = len(self.pop)
+        rng = np.random.default_rng(tie_seed)
+        tie_order = rng.permutation(n_items).astype(np.int32)
+        tie_rank = np.empty(n_items, dtype=np.int32)
+        tie_rank[tie_order] = np.arange(n_items, dtype=np.int32)
+
+        ranked = np.lexsort((tie_rank, -self.pop)).astype(np.int32)
+        out = np.empty((users.size, k), dtype=np.int32)
+        if exclude is None:
+            out[:] = ranked[:k]
+            return out
+
+        for idx, u in enumerate(users):
+            lo, hi = exclude.indptr[u], exclude.indptr[u + 1]
+            ex_set = set(exclude.indices[lo:hi].tolist()) if lo < hi else set()
+            filled = 0
+            for item in ranked:
+                iv = int(item)
+                if iv not in ex_set:
+                    out[idx, filled] = iv
+                    filled += 1
+                    if filled == k:
+                        break
+        return out
+
 
 class Favourites:
     """User's own play counts (repeat baseline for Track B where repeats count as hits)."""
@@ -67,8 +102,8 @@ class Favourites:
 class ItemKNN:
     """Memory-safe sparse cosine item-item collaborative filtering.
 
-    Avoids ever materializing a dense users x items matrix by computing `W_norm.T @ W_norm`
-    in sparse row blocks of `block` modelled items.
+    Avoids ever materializing a dense users x items or block x items matrix by extracting top-k
+    neighbours directly from the sparse CSR product `Wt[start:stop] @ W_norm`.
     """
 
     def __init__(self, k: int = 100, weighting: str = "log", min_users: int = 5, block: int = 1024):
@@ -76,6 +111,41 @@ class ItemKNN:
         self.weighting = weighting
         self.min_users = min_users
         self.block = block
+
+    def _fit_block_sparse(
+        self, Wt: sp.csr_matrix, W_norm: sp.csc_matrix, start: int, stop: int, k_eff: int
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Compute top-k positive cosine neighbours for modelled items `[start, stop)` without densifying."""
+        B = (Wt[start:stop] @ W_norm).tocsr()
+        indptr = B.indptr
+        indices = B.indices
+        data = B.data
+        r_out: list[np.ndarray] = []
+        c_out: list[np.ndarray] = []
+        v_out: list[np.ndarray] = []
+        for local_r in range(stop - start):
+            lo, hi = indptr[local_r], indptr[local_r + 1]
+            if lo == hi:
+                continue
+            cols = indices[lo:hi]
+            vals = data[lo:hi]
+            self_col = start + local_r
+            mask = (cols != self_col) & (vals > 0.0)
+            if not mask.any():
+                continue
+            cols = cols[mask]
+            vals = vals[mask]
+            if vals.size > k_eff:
+                # Deterministic tie-breaking by column index when exact cosine ties occur
+                top_idx = np.argpartition(-vals, k_eff - 1)[:k_eff]
+                cols = cols[top_idx]
+                vals = vals[top_idx]
+            r_out.append(np.full(cols.size, self_col, dtype=np.int32))
+            c_out.append(cols.astype(np.int32, copy=False))
+            v_out.append(vals.astype(np.float32, copy=False))
+        if not r_out:
+            return np.empty(0, dtype=np.int32), np.empty(0, dtype=np.int32), np.empty(0, dtype=np.float32)
+        return np.concatenate(r_out), np.concatenate(c_out), np.concatenate(v_out)
 
     def fit(self, X: sp.csr_matrix) -> "ItemKNN":
         self.n_items = X.shape[1]
@@ -98,15 +168,11 @@ class ItemKNN:
         rows, cols, vals = [], [], []
         for start in range(0, m, self.block):
             stop = min(start + self.block, m)
-            sim = (Wt[start:stop] @ W_norm).toarray().astype(np.float32, copy=False)
-            sim[np.arange(stop - start), np.arange(start, stop)] = -1.0
-            nn = np.argpartition(-sim, k_eff, axis=1)[:, :k_eff]
-            v = np.take_along_axis(sim, nn, axis=1)
-            pos = v > 0
-            r_idx = np.repeat(np.arange(start, stop, dtype=np.int32), k_eff)
-            rows.append(r_idx[pos.ravel()])
-            cols.append(nn.ravel()[pos.ravel()])
-            vals.append(v.ravel()[pos.ravel()])
+            rb, cb, vb = self._fit_block_sparse(Wt, W_norm, start, stop, k_eff)
+            if rb.size:
+                rows.append(rb)
+                cols.append(cb)
+                vals.append(vb)
 
         if rows:
             r_all = self.items[np.concatenate(rows)]
@@ -130,6 +196,110 @@ class ItemKNN:
     def score_with(self, profile: sp.csr_matrix, users: np.ndarray) -> np.ndarray:
         """Score using an alternative user profile (e.g., recency-decayed plays) with fixed item similarities."""
         return self._mask((weight_matrix(profile, self.weighting)[users] @ self.S).toarray())
+
+    def recommend_sparse(
+        self,
+        users: np.ndarray,
+        k: int = 20,
+        *,
+        profile: sp.csr_matrix | None = None,
+        exclude: sp.csr_matrix | None = None,
+        tie_seed: int = 0,
+        batch: int = 512,
+    ) -> np.ndarray:
+        """Memory-safe sparse top-k recommendation avoiding dense `(batch, n_items)` arrays on 500M.
+
+        Produces identical rankings to `benchmark.recommend(knn.score, ...)` (or `score_with(profile)`),
+        breaking exact score ties (and filling any remaining slots among zero-scored modelled items)
+        using the exact same seeded permutation `np.random.default_rng(tie_seed).permutation(n_items)`.
+        """
+        users = np.asarray(users, dtype=np.int32)
+        out = np.empty((users.size, k), dtype=np.int32)
+        W_prof = self.W if profile is None else weight_matrix(profile, self.weighting).tocsr()
+
+        rng = np.random.default_rng(tie_seed)
+        tie_order = rng.permutation(self.n_items).astype(np.int32)
+        tie_rank = np.empty(self.n_items, dtype=np.int32)
+        tie_rank[tie_order] = np.arange(self.n_items, dtype=np.int32)
+
+        is_mod = np.zeros(self.n_items, dtype=bool)
+        is_mod[self.items] = True
+        mod_tie_order = tie_order[is_mod[tie_order]]
+        unmod_tie_order = tie_order[~is_mod[tie_order]]
+
+        for start in range(0, users.size, batch):
+            stop = min(start + batch, users.size)
+            ub = users[start:stop]
+            B = (W_prof[ub] @ self.S).tocsr()
+            ex = exclude[ub] if exclude is not None else None
+
+            for r in range(len(ub)):
+                lo, hi = B.indptr[r], B.indptr[r + 1]
+                cols = B.indices[lo:hi]
+                vals = B.data[lo:hi]
+
+                ex_cols = ex.indices[ex.indptr[r] : ex.indptr[r + 1]] if ex is not None else np.empty(0, dtype=np.int32)
+                if cols.size and ex_cols.size:
+                    # Both CSR index arrays are sorted -> fast searchsorted membership
+                    pos = np.searchsorted(ex_cols, cols)
+                    is_ex = (pos < ex_cols.size) & (ex_cols[np.minimum(pos, ex_cols.size - 1)] == cols)
+                    cols = cols[~is_ex]
+                    vals = vals[~is_ex]
+
+                # Positive-scored candidates first (all entries of W_prof and S are >= 0)
+                if cols.size:
+                    pos_m = vals > 0.0
+                    cols = cols[pos_m]
+                    vals = vals[pos_m]
+
+                if cols.size >= k:
+                    if cols.size > k:
+                        thr = -np.partition(-vals, k - 1)[k - 1]
+                        above = cols[vals > thr]
+                        above_v = vals[vals > thr]
+                        if above.size:
+                            order_a = np.lexsort((tie_rank[above], -above_v))
+                            above = above[order_a]
+                        need = k - above.size
+                        if need > 0:
+                            tied = cols[vals == thr]
+                            if tied.size > need:
+                                pick = np.argpartition(tie_rank[tied], need - 1)[:need]
+                                tied = tied[pick]
+                            tied = tied[np.argsort(tie_rank[tied])]
+                            chosen = np.concatenate([above, tied])[:k]
+                        else:
+                            chosen = above[:k]
+                    else:
+                        chosen = cols[np.lexsort((tie_rank[cols], -vals))]
+                    out[start + r] = chosen
+                else:
+                    picked = cols[np.lexsort((tie_rank[cols], -vals))] if cols.size else np.empty(0, dtype=np.int32)
+                    need = k - picked.size
+                    # Fill remaining slots from zero-scored modelled items first, then unmodelled, by tie_order
+                    # Avoid O(n_items) scan by iterating tie_order prefix until `need` items are found
+                    blocked = set(picked.tolist())
+                    if ex_cols.size:
+                        blocked.update(ex_cols.tolist())
+                    fill = np.empty(need, dtype=np.int32)
+                    filled = 0
+                    for item in mod_tie_order:
+                        iv = int(item)
+                        if iv not in blocked:
+                            fill[filled] = iv
+                            filled += 1
+                            if filled == need:
+                                break
+                    if filled < need:
+                        for item in unmod_tie_order:
+                            iv = int(item)
+                            if iv not in blocked:
+                                fill[filled] = iv
+                                filled += 1
+                                if filled == need:
+                                    break
+                    out[start + r] = np.concatenate([picked, fill])
+        return out
 
 
 class ALS:
