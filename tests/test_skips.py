@@ -165,6 +165,40 @@ def test_prepare_listens_strictly_nondecreasing_per_user():
     assert (diffs >= 0).all()
 
 
+def test_prepare_listens_preserves_file_order_on_timestamp_ties():
+    # Many same-timestamp listens across interleaved users and items joined against a larger artist_map:
+    # the relative order of items within identical (uid, timestamp) MUST match input file order exactly.
+    amap = pl.DataFrame(
+        {"artist_id": np.arange(500, dtype=np.uint32) % 30, "item_id": np.arange(500, dtype=np.uint32)}
+    )
+    # Reverse item order within timestamp=100 for u=1 so hash-join or item_id sort would corrupt it
+    tie_items = [450, 12, 399, 5, 280, 1, 499, 77, 23, 410]
+    rows = [(1, it, 100, 0, 100 if k == 0 else 10, 200, "listen") for k, it in enumerate(tie_items)]
+    # Add noise rows for other users at same timestamp to exercise parallel hash join
+    for u in range(2, 50):
+        for it in (u * 3, u * 5 + 1, u * 7 + 2):
+            rows.append((u, it % 500, 100, 0, 100, 200, "listen"))
+    df = pl.DataFrame(
+        rows,
+        schema={
+            "uid": pl.UInt32,
+            "item_id": pl.UInt32,
+            "timestamp": pl.UInt32,
+            "is_organic": pl.UInt8,
+            "played_ratio_pct": pl.UInt16,
+            "track_length_seconds": pl.UInt32,
+            "event_type": pl.Utf8,
+        },
+        orient="row",
+    )
+    listens = skips.prepare_listens(df, amap)
+    u1 = listens.filter(pl.col("uid") == 1)
+    assert u1["item_id"].to_list() == tie_items
+    assert u1["pos_in_session"].to_list() == list(range(len(tie_items)))
+    # First item (450) was completed, rest skipped -> prev_comp_item_in_session must be 450 for all subsequent ties
+    assert u1["prev_comp_item_in_session"].to_list() == [None] + [450] * (len(tie_items) - 1)
+
+
 def test_session_audio_features_exact_and_causal():
     # Three tracks with exact orthogonal/parallel unit vectors in R^3:
     # item 0: [1, 0, 0]  (warm-up taste!)

@@ -31,13 +31,17 @@ def prepare_listens(
     - All `prior_*`, `prev_*`, and `user_first_ts` fields are causally safe (or user start time).
     """
     lf = multi_event.lazy() if isinstance(multi_event, pl.DataFrame) else multi_event
-    listens = lf.filter(pl.col("event_type") == "listen").select(
-        "uid",
-        "item_id",
-        "timestamp",
-        "is_organic",
-        "played_ratio_pct",
-        "track_length_seconds",
+    listens = (
+        lf.filter(pl.col("event_type") == "listen")
+        .select(
+            "uid",
+            "item_id",
+            "timestamp",
+            "is_organic",
+            "played_ratio_pct",
+            "track_length_seconds",
+        )
+        .with_row_index("_orig_row")
     )
 
     if artist_map is not None:
@@ -45,8 +49,9 @@ def prepare_listens(
         am = am.select("item_id", "artist_id").unique(subset=["item_id"], keep="first")
         listens = listens.join(am, on="item_id", how="left")
 
-    # Sort AFTER the join so Polars' parallel hash-join cannot scramble (uid, timestamp) order!
-    listens = listens.sort(["uid", "timestamp"], maintain_order=True)
+    # Sort AFTER the join by (uid, timestamp, _orig_row) so Polars' parallel hash-join
+    # cannot scramble either timestamp order OR file order among same-timestamp ties!
+    listens = listens.sort(["uid", "timestamp", "_orig_row"]).drop("_orig_row")
 
     is_comp = (pl.col("played_ratio_pct") >= COMPLETE_PCT).cast(pl.UInt32)
 
