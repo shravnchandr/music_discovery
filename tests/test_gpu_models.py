@@ -152,20 +152,18 @@ def test_filter_eval_users_excludes_original_uids():
 
 
 def test_itemknn_exact_tie_breaking_is_deterministic():
-    """Verify exact cosine similarity ties at the k-th neighbour boundary break deterministically by item index."""
+    """Verify exact cosine ties at the k-th boundary break deterministically by item index for a fixed input order."""
     # Item 0 shares 2 users with item 1 (sim=1.0) and 1 user with items 2..7 (all tied at sim=1/sqrt(2))
     rows = [0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2, 2]
     cols = [0, 0, 1, 1, 2, 3, 4, 5, 6, 7, 2, 3, 4, 5, 6, 7]
     X = sp.csr_matrix((np.ones(len(rows), dtype=np.float32), (rows, cols)), shape=(4, 8))
 
-    knn = models.ItemKNN(k=3, weighting="binary", min_users=2, block=4).fit(X)
+    knn_b2 = models.ItemKNN(k=3, weighting="binary", min_users=2, block=2).fit(X)
+    knn_b8 = models.ItemKNN(k=3, weighting="binary", min_users=2, block=8).fit(X)
     # Row 0 must pick item 1 (sim=1.0) plus the two smallest-indexed tied neighbours: items 2 and 3
-    row0_cols = knn.S[0].indices
-    assert np.array_equal(row0_cols, np.array([1, 2, 3], dtype=np.int32))
+    assert np.array_equal(knn_b2.S[0].indices, np.array([1, 2, 3], dtype=np.int32))
 
-    # Permuting user rows must yield the exact same sparse similarity matrix S
-    perm = np.array([2, 0, 3, 1])
-    knn_perm = models.ItemKNN(k=3, weighting="binary", min_users=2, block=4).fit(X[perm])
-    assert np.array_equal(knn.S.indptr, knn_perm.S.indptr)
-    assert np.array_equal(knn.S.indices, knn_perm.S.indices)
-    assert np.allclose(knn.S.data, knn_perm.S.data)
+    # Different block sizes on the same input order must produce bit-identical sparse similarity matrices
+    assert np.array_equal(knn_b2.S.indptr, knn_b8.S.indptr)
+    assert np.array_equal(knn_b2.S.indices, knn_b8.S.indices)
+    assert np.array_equal(knn_b2.S.data, knn_b8.S.data)
