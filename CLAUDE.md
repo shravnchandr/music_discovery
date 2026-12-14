@@ -1,14 +1,72 @@
 # CLAUDE.md
 
-Music-specific behavioral modeling research (`musicbehav`). Python 3.12 with `uv`; package in `src/musicbehav/`, experiments in `notebooks/`.
+Music-specific behavioral modeling (`musicbehav`) on Yambda-50M: what a skip means, and how satiation
+and recovery work in repeat listening. Python 3.12 with `uv`; package in `src/musicbehav/`, numbered
+notebooks in `notebooks/`, every result in `EXPERIMENTS.md`. This project is separate from
+`~/Projects/music_recsys`; don't modify that one.
 
 ## Ground rules
 
-- **Verify the behavioral phenomenon before building an architecture.** Run a falsifiable descriptive diagnostic first, with pre-specified stop/go criteria.
-- **Log every experiment in `EXPERIMENTS.md`**: hypothesis, exact dataset/split definitions, tables with user-clustered bootstrap 95% CIs, and honest conclusions (including null results).
-- **Never commit `data/`**, `build/`, or trained checkpoints.
-- **Run `uv run pytest -q` after changing `src/`.** Tests use deterministic synthetic Yambda data (`musicbehav.data.make_synthetic_yambda`) and run locally in under a second.
-- **Tune on temporal validation only; test once.** Pre-register selection rules before sweeps.
-- **Report uncertainty properly.** Always bootstrap over **users** (not raw events, which are correlated within user), and average over multiple seeds for stochastic models.
-- **Separate organic vs. recommendation-driven behavior.** Always check results split by `is_organic`, and evaluate candidate models on `is_organic == 1` test targets alongside all-events targets so we don't just overfit the logging policy.
-- **Run full Yambda-50M notebooks on Kaggle** via `uv run python scripts/kaggle_run.py run notebooks/NN_*.ipynb` (pass `--gpu` for neural training, `--no-sync` if `src/` is unchanged). Never leave multi-GB datasets on the local 8 GB M1.
+- **Verify the behavioral phenomenon before building an architecture.**
+- **Pre-register before running.** Write the hypothesis, the exact comparison, the primary estimate and
+  the stop/go criteria into `EXPERIMENTS.md` *before* the Kaggle run. Judge results against them, and
+  label anything not pre-registered as exploratory. Don't write conclusions into plot titles or
+  markdown before the outputs exist.
+- **Log every experiment in `EXPERIMENTS.md`**: hypothesis, dataset/window definitions, tables with
+  CIs, and honest conclusions, including nulls. Mark entries that later work supersedes.
+- **Describe associations, not causes.** This is an observational log and the recommender decides
+  what users see. Say "is associated with" unless the design actually identifies an effect.
+- **Report effect sizes, not just significance.** With ~8,000 users almost every CI excludes zero;
+  say whether a difference is large enough to matter.
+- **Never commit `data/`, `build/`, or trained checkpoints.** Commit in small logical pieces, `src/`
+  and tests before the notebooks that use them; commit a notebook only after its Kaggle run finishes.
+- **Run `uv run pytest -q` after changing `src/`.** Tests use synthetic Yambda-schema data
+  (`data.make_synthetic_yambda`), which checks code, never hypotheses. Add a test for every new
+  feature or estimator, and check new history features against a brute-force recomputation on real data.
+- For the modelling phase: tune on temporal validation only, test once, pre-register selection rules
+  before sweeps, and average stochastic models over several seeds.
+
+## Analysis rules (learned in E01–E02)
+
+- **The user is the unit.** The primary estimate is the equal-weight per-user mean or the paired
+  within-user difference, with a user-level bootstrap CI. Also report the event-pooled estimate, but
+  heavy users dominate it and it can flip sign (E02 Test A). When the two disagree, the per-user one leads.
+- **Compare within strata, not across them**, e.g. skip vs. completed play at the *same* familiarity.
+  Report absolute differences next to ratios: a ratio drifts towards 1 as the baseline rises even
+  when the gap stays the same.
+- **Per-user 30-day warm-up** (`timestamp >= user_first_ts + 30d`) and a uniform 30-day lookahead.
+  `prior_completions == 0` means "unseen in the log", not novel.
+- **Split every result by `is_organic`**, and watch for context migration: about 40% of repeatedly
+  played tracks switch between recommended and organic plays. Stratifying by the *current* play's
+  context changes which tracks are in each group; use the first play's context or single-context tracks.
+- **Primary return outcome is organic return** (`future_organic_complete`); other returns partly
+  reflect the recommender serving the track again.
+- **Dislikes:** ~43% of users never dislike and the top 10% make 81% of dislikes. Use active
+  dislikers (≥5) and within-user contrasts.
+- **History counts that include skips** (e.g. plays in the last 7 days) correlate with skipping
+  mechanically. Count completions, or condition on the previous play's outcome.
+- **Treat 0% plays separately** (7.5% of listens); they may never have been heard.
+- **Audio similarity between consecutive tracks is confounded by same artist/album.** Control for it.
+- **Generalisation:** one platform (Yandex Music) and 10k users. Treat claims about "music" as claims
+  about this log unless checked elsewhere.
+
+## Data facts that cause bugs
+
+Full details live in `EXPERIMENTS.md` → Standard setup; read it before any new analysis.
+- `timestamp` is in **seconds** (5-second bins, span ≈ 301 days), and a listen's timestamp marks when
+  playback **ended**.
+- `played_ratio_pct` runs 0–159: 53% are exactly 100, and only 0.5% exceed 100 (rewinding, not looping).
+- `is_organic = 0` is only the personalised feed and personalised playlists; editorial and chart
+  surfaces count as organic.
+
+## Running
+
+- **Full Yambda-50M runs go on Kaggle:** `uv run python scripts/kaggle_run.py run notebooks/NN_*.ipynb`
+  (`--gpu` for neural training, `--no-sync` if `src/` is unchanged). The executed notebook is saved
+  over the local file. Kaggle allows at most 5 jobs at once; the Kaggle CLI runs through `uvx`.
+- **Caches go to `/kaggle/temp` or `/tmp`, never `/kaggle/working`**: Kaggle returns everything in
+  `/kaggle/working` as output, and the runner downloads it to the laptop.
+- **Local machine is an 8 GB M1.** Never keep the full dataset locally. For quick checks, read a few
+  parquet row groups (files are sorted by `uid`, so each row group holds complete user histories) into
+  a scratch directory outside the repo. Sample numbers are for smoke tests only. Notebooks also run
+  on synthetic data with `NBxx_SYNTHETIC=1`.
