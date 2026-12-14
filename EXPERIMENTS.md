@@ -199,11 +199,46 @@ Running log of hypotheses, diagnostics, model changes, and results for **music-s
 
 ---
 
-## E05 · Behavioral Skip-Aware Modeling on Yambda-50M — **PRE-REGISTERED HYPOTHESIS (PRIOR TO E04 RESULTS)**
+## E05 · Provenance Audit (C1), `0%` & `is_organic` Audit, and Burst vs. Isolated Skips (I1) (`05_provenance_and_bursts.ipynb`)
 
-**Research question (directly testing E02–E03 survivors):** Does incorporating disentangled skip & interaction signals—(1) `1–49%` skips weighted by **dwell time (`0–5s` vs `15s+`)** and **familiarity**, (2) `0%` plays kept distinct from `1–49%` skips, and (3) `is_organic` source—improve **Track A (Never-Completed Organic Discovery) Recall@20 & NDCG@20** over:
-1. **Completion-only (`>=50%`) baselines** (E04 tuned `ALS` / `ItemKNN`, and GPU `SASRec`), AND
-2. **Uniform-skip baselines** (all `<50%` plays treated identically as uniform negatives without dwell/familiarity/`0%` distinction)?
+**Pre-registered gate outcomes (full Yambda-50M, 46.5M listens, 1,000 user-clustered bootstrap resamples):**
 
-**Pre-registered GO criteria for E05:**
-- On `test_sp` (hyperparameters tuned strictly on `val_sp`, averaged over 3 seeds), the disentangled behavioral model significantly beats **both** the completion-only baseline and the uniform-skip baseline on Track A Recall@20 (`paired_user_ci` 95% CI excluding 0), without degrading exposure-conditioned skip rate among played recommendations.
+### 1. C1 — Track A (Never-Completed Organic Discovery) Provenance & D2 Three Pools
+
+| Metric | Val pooled (`n=161,353`, 6,229 u) | Val user mean | Test pooled (`n=175,162`, 6,994 u) | Test user mean |
+|---|---|---|---|---|
+| `had_rec_track_any` (prior rec play of **same track**) | 4.18% [3.89, 4.46] | 6.55% [6.16, 6.94] | **3.96% [3.72, 4.20]** | **5.92% [5.57, 6.26]** |
+| — `had_rec_track_zero` (0% rec play) | 0.68% [0.61, 0.74] | 1.03% [0.91, 1.15] | 0.62% [0.55, 0.69] | 0.90% [0.78, 1.01] |
+| — `had_rec_track_skip` (1–49% rec skip) | 3.76% [3.50, 4.03] | 5.97% [5.61, 6.37] | 3.58% [3.38, 3.81] | 5.41% [5.06, 5.75] |
+| `had_org_track_any` (prior organic <50% play of same track) | 8.30% [7.83, 8.75] | 11.48% [10.95, 11.98] | 8.18% [7.75, 8.63] | 11.27% [10.81, 11.75] |
+| `had_rec_artist_any` / `rec_seeded_track_or_artist` | 37.16% [36.02, 38.37] | 41.22% [40.44, 42.05] | **36.47% [35.51, 37.55]** | **39.37% [38.61, 40.09]** |
+| `had_rec_artist_comp` (prior rec completion of same artist) | 30.09% [29.00, 31.22] | 32.57% [31.81, 33.30] | 29.33% [28.40, 30.28] | 30.55% [29.81, 31.26] |
+| **D2 Pool 1 — New artist** (no prior artist comp, unheard track) | 51.32% [50.26, 52.43] | 47.77% [46.94, 48.56] | **52.06% [50.97, 53.02]** | **49.55% [48.83, 50.33]** |
+| **D2 Pool 2 — Known artist, new track** | 37.44% [36.48, 38.40] | 36.28% [35.53, 37.02] | **36.98% [36.09, 37.83]** | **35.30% [34.54, 35.95]** |
+| **D2 Pool 3 — Heard-but-never-completed track** | 11.24% [10.67, 11.80] | 15.95% [15.39, 16.52] | **10.95% [10.48, 11.47]** | **15.15% [14.61, 15.75]** |
+
+- **C1 gating decision:** Same-track rec seeding is below 10% (`3.96%` pooled / `5.92%` user mean on test), **but artist-level rec seeding is `36.47%` pooled / `39.37%` user mean (`>> 10%`)**, and D2 Pool 2 (`37%`) + Pool 3 (`11–15%`) together make up nearly half of Track A targets. Therefore E06 will report Track A Recall@20 stratified by **clean (unseeded artist) vs. rec-seeded artist** AND by the **D2 three pools**, with three-pool offsets as a mandatory Tier 3 baseline.
+
+### 2. `0%`-as-Impression & `is_organic` Flag Audits
+
+- **`0%` plays (`3,461,280` events, 7.45% of listens):** Only **32.47%** are non-organic (`67.53%` are organic) — **fails the pre-registered `>= 80%` non-organic impression rule**. Within-session `dt_next_sec` is predominantly 0–5 s (`52.1%` at 0 s, `70.0% <= 5 s` on organic; `34.9%` at 0 s, `63.0% <= 5 s` on rec), closely matching rapid `1–4%` skips (`59.5% / 56.7% <= 5 s`) rather than track-length auto-advance. On unseen feed plays (`is_organic = 0, prior = 0`), 30d organic return for `0%` (**3.29%**) vs. `1–4%` (**3.03%**) is statistically null (paired **`+0.15pp [−0.06, +0.37]`**, `n=6,206`). **Conclusion:** `0%` plays behave as rapid navigation/skip clicks (mostly organic), not feed-only quasi-impressions; do not treat them as exposure logs in C2.
+- **`is_organic` persistence (44.0M within-session pairs, 30-min sessions):** Lag-1 autocorrelation = **0.9523**; $P(\text{org}_t=1 \mid \text{org}_{t-1}=1) = \mathbf{0.9771}$, $P(\text{org}_t=1 \mid \text{org}_{t-1}=0) = \mathbf{0.0248}$. User-level organic share: p10 = 9.2%, median = 54.3%, p90 = 97.4% (7.6% `<5%` organic, 12.7% `>95%` organic). Confirms `is_organic` behaves as a sticky playback-surface/mode indicator.
+
+### 3. I1 — Burst vs. Isolated `1–49%` Skips (Within-User, Within-Cell `familiarity × dwell_bin`)
+
+| Session gap | Burst definition | `is_organic` | Paired users | User-cells | Isolated 30d org return | Burst 30d org return | User `burst − iso` (95% CI) | Precision-weighted `burst − iso` |
+|---|---|---|---:|---:|---:|---:|---|---|
+| `30min` | `burst_pm3` (±3) | 0 (rec) | 6,360 | 61,205 | 5.05% | 7.01% | **+1.96pp [+1.71, +2.24]** | +1.30pp [+1.16, +1.43] |
+| `30min` | `burst_pm3` (±3) | 1 (organic) | 6,916 | 80,752 | 40.28% | 36.35% | **−3.94pp [−4.30, −3.60]** | −4.68pp [−4.92, −4.42] |
+| `30min` | `burst_causal` (−3..−1) | 0 (rec) | 6,649 | 69,414 | 5.55% | 7.11% | **+1.57pp [+1.33, +1.79]** | +1.09pp [+0.99, +1.21] |
+| `30min` | `burst_causal` (−3..−1) | 1 (organic) | 7,111 | 93,764 | 36.59% | 32.55% | **−4.04pp [−4.32, −3.73]** | −5.27pp [−5.50, −5.02] |
+| `1hour` | `burst_pm3` (±3) | 0 (rec) | 6,332 | 60,392 | 4.89% | 6.99% | **+2.10pp [+1.82, +2.38]** | +1.34pp [+1.19, +1.48] |
+| `1hour` | `burst_pm3` (±3) | 1 (organic) | 6,894 | 79,444 | 40.29% | 36.61% | **−3.68pp [−4.07, −3.24]** | −4.43pp [−4.67, −4.18] |
+| `1hour` | `burst_causal` (−3..−1) | 0 (rec) | 6,648 | 69,311 | 5.48% | 7.10% | **+1.62pp [+1.38, +1.86]** | +1.12pp [+1.01, +1.23] |
+| `1hour` | `burst_causal` (−3..−1) | 1 (organic) | 7,111 | 93,560 | 36.62% | 32.71% | **−3.90pp [−4.20, −3.63]** | −5.08pp [−5.31, −4.86] |
+
+*(Within-familiarity breakdown for 30-min `burst_pm3` shows the exact same opposite-sign split in every bin: `is_organic=0` is `+1.85, +1.58, +1.80, +1.18pp` across `0, 1–2, 3–9, 10+`; `is_organic=1` is `−5.21, −4.64, −4.22, −4.14pp`.)*
+
+- **Pre-registered I1 Verdict: NO-GO** (the pre-registered criterion required `(burst − isolated) > 0` in **both** source strata; `is_organic = 1` went strongly in the **opposite** direction). By rule, **shelve the session HMM (`I2`)** and keep burst persistence out of E06's headline arms.
+- **Exploratory note & caveats:** The opposite-sign interaction by source (`+1.96pp` on recommender feeds vs. `−3.94pp` on organic, replicating under causal `−3..−1` and 1-hour gaps) is kept strictly exploratory. Two caveats apply: (a) with lag-1 autocorrelation `0.952`, `is_organic` barely changes within a session, so this contrast is really *feed session vs. organic session*; (b) the comparison controls only familiarity and dwell time—not track popularity or prior artist familiarity—and `is_organic = 1` includes charts/editorial playlists where a skip burst may reflect browsing a chart.
+
