@@ -153,7 +153,7 @@ def test_filter_eval_users_excludes_original_uids():
 
 def test_itemknn_exact_tie_breaking_is_deterministic():
     """Verify exact cosine ties at the k-th boundary break deterministically by item index for a fixed input order."""
-    # Item 0 shares 2 users with item 1 (sim=1.0) and 1 user with items 2..7 (all tied at sim=1/sqrt(2))
+    # Item 0 shares 2 users with item 1 (sim=1.0) and 1 user with items 2..7 (each has 2 users -> tied at sim=0.5)
     rows = [0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2, 2]
     cols = [0, 0, 1, 1, 2, 3, 4, 5, 6, 7, 2, 3, 4, 5, 6, 7]
     X = sp.csr_matrix((np.ones(len(rows), dtype=np.float32), (rows, cols)), shape=(4, 8))
