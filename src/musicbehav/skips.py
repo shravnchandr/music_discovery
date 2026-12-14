@@ -31,23 +31,22 @@ def prepare_listens(
     - All `prior_*`, `prev_*`, and `user_first_ts` fields are causally safe (or user start time).
     """
     lf = multi_event.lazy() if isinstance(multi_event, pl.DataFrame) else multi_event
-    listens = (
-        lf.filter(pl.col("event_type") == "listen")
-        .select(
-            "uid",
-            "item_id",
-            "timestamp",
-            "is_organic",
-            "played_ratio_pct",
-            "track_length_seconds",
-        )
-        .sort(["uid", "timestamp"], maintain_order=True)
+    listens = lf.filter(pl.col("event_type") == "listen").select(
+        "uid",
+        "item_id",
+        "timestamp",
+        "is_organic",
+        "played_ratio_pct",
+        "track_length_seconds",
     )
 
     if artist_map is not None:
         am = artist_map.lazy() if isinstance(artist_map, pl.DataFrame) else artist_map
         am = am.select("item_id", "artist_id").unique(subset=["item_id"], keep="first")
         listens = listens.join(am, on="item_id", how="left")
+
+    # Sort AFTER the join so Polars' parallel hash-join cannot scramble (uid, timestamp) order!
+    listens = listens.sort(["uid", "timestamp"], maintain_order=True)
 
     is_comp = (pl.col("played_ratio_pct") >= COMPLETE_PCT).cast(pl.UInt32)
 
@@ -81,6 +80,8 @@ def prepare_listens(
         )
         .with_columns(
             pos_in_session=pl.int_range(0, pl.len(), dtype=pl.UInt32).over(["uid", "session_id"]),
+            first_play_is_organic=pl.col("is_organic").first().over(["uid", "item_id"]),
+            prev_item_session_id=pl.col("session_id").shift(1).over(["uid", "item_id"]),
             # Strictly causal previous completed track within the SAME session
             prev_comp_item_in_session=(
                 pl.when(pl.col("is_complete") == 1)
@@ -100,6 +101,20 @@ def prepare_listens(
                 .then(pl.col("is_complete").cum_sum().over(["uid", "artist_id"]) - pl.col("is_complete"))
                 .otherwise(None)
             ),
+            prev_comp_artist_in_session=(
+                pl.when(pl.col("is_complete") == 1)
+                .then(pl.col("artist_id"))
+                .otherwise(None)
+                .forward_fill()
+                .shift(1)
+                .over(["uid", "session_id"])
+            ),
+        ).with_columns(
+            same_artist_as_prev_comp=(
+                pl.when(pl.col("artist_id").is_not_null() & pl.col("prev_comp_artist_in_session").is_not_null())
+                .then((pl.col("artist_id") == pl.col("prev_comp_artist_in_session")).cast(pl.UInt8))
+                .otherwise(None)
+            )
         )
 
     return df.collect()
@@ -155,6 +170,83 @@ def add_recent_item_plays(
         .sort("_row_id")
         .drop(["_row_id", "_win_lo", "_r_ts", "_r_prior"])
     )
+
+
+def add_recent_item_completions(
+    listens: pl.DataFrame,
+    *,
+    window_sec: int = 7 * 86400,
+    col_name: str = "recent_7d_completions",
+) -> pl.DataFrame:
+    """Strictly causal count of prior COMPLETED plays (`played_ratio_pct >= 50`) of `(uid, item_id)` in `[t - window_sec, t)`.
+
+    Unlike `add_recent_item_plays`, excludes prior skips so clustering of repeated skips
+    cannot masquerade as completion-driven satiation.
+    """
+    left = listens.with_columns(
+        _row_id=pl.int_range(0, pl.len(), dtype=pl.UInt32),
+        _win_lo=(pl.col("timestamp").cast(pl.Int64) - window_sec - 1),
+    ).sort("_win_lo")
+
+    right = (
+        listens.filter(pl.col("is_complete") == 1)
+        .select(
+            "uid",
+            "item_id",
+            _r_ts=pl.col("timestamp").cast(pl.Int64),
+            _r_cum_comp=(pl.col("prior_completions") + 1),
+        )
+        .group_by(["uid", "item_id", "_r_ts"])
+        .agg(pl.col("_r_cum_comp").max())
+        .sort("_r_ts")
+    )
+
+    joined = left.join_asof(
+        right,
+        left_on="_win_lo",
+        right_on="_r_ts",
+        by=["uid", "item_id"],
+        strategy="backward",
+        check_sortedness=False,
+    )
+
+    before_win = pl.col("_r_cum_comp").fill_null(0)
+    return (
+        joined.with_columns(
+            (pl.col("prior_completions").cast(pl.Int32) - before_win.cast(pl.Int32))
+            .clip(lower_bound=0)
+            .cast(pl.UInt16)
+            .alias(col_name)
+        )
+        .sort("_row_id")
+        .drop(["_row_id", "_win_lo", "_r_ts", "_r_cum_comp"])
+    )
+
+
+def causal_active_dislikers(
+    listens: pl.DataFrame,
+    multi_event: pl.DataFrame | pl.LazyFrame,
+    *,
+    per_user_warmup_sec: int = 30 * 86400,
+    min_warmup_dislikes: int = 2,
+) -> np.ndarray:
+    """Return user IDs who emitted >= `min_warmup_dislikes` strictly during their own warm-up period.
+
+    Avoids future leakage from defining active dislikers using dislikes in the evaluation window.
+    """
+    lf = multi_event.lazy() if isinstance(multi_event, pl.DataFrame) else multi_event
+    u_first = listens.group_by("uid").agg(user_first_ts=pl.col("timestamp").min().cast(pl.Int64))
+    warm_dis = (
+        lf.filter(pl.col("event_type") == "dislike")
+        .select("uid", _ts=pl.col("timestamp").cast(pl.Int64))
+        .collect()
+        .join(u_first, on="uid", how="inner")
+        .filter(pl.col("_ts") < (pl.col("user_first_ts") + per_user_warmup_sec))
+        .group_by("uid")
+        .len()
+        .filter(pl.col("len") >= min_warmup_dislikes)
+    )
+    return warm_dis["uid"].to_numpy()
 
 
 def attach_future_outcomes(
@@ -315,8 +407,10 @@ def add_skip_buckets(df: pl.DataFrame) -> pl.DataFrame:
     )
 
     ratio_bin = (
-        pl.when(ratio < 10)
-        .then(pl.lit("00-09%"))
+        pl.when(ratio == 0)
+        .then(pl.lit("00% (zero)"))
+        .when(ratio < 10)
+        .then(pl.lit("01-09%"))
         .when(ratio < 25)
         .then(pl.lit("10-24%"))
         .when(ratio < 50)
@@ -328,11 +422,20 @@ def add_skip_buckets(df: pl.DataFrame) -> pl.DataFrame:
         .otherwise(pl.lit(">100% (rewound)"))
     )
 
+    skip_zero_split = (
+        pl.when(ratio == 0)
+        .then(pl.lit("0% (zero)"))
+        .when(ratio < COMPLETE_PCT)
+        .then(pl.lit("1-49% (skip)"))
+        .otherwise(pl.lit("50%+ (complete)"))
+    )
+
     return df.with_columns(
         is_skip=(ratio < COMPLETE_PCT).cast(pl.UInt8),
         prior_bin=prior_bin,
         dwell_bin=dwell_bin,
         ratio_bin=ratio_bin,
+        skip_zero_split=skip_zero_split,
     )
 
 

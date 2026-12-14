@@ -31,8 +31,11 @@ def cache_dir() -> Path:
     env = os.environ.get("MUSICBEHAV_CACHE_DIR")
     if env:
         return Path(env)
+    # Never write caches to /kaggle/working (Kaggle downloads /kaggle/working as kernel output!)
+    if Path("/kaggle/temp").exists():
+        return Path("/kaggle/temp/yambda_cache")
     if Path("/kaggle/working").exists():
-        return Path("/kaggle/working/yambda_cache")
+        return Path("/tmp/yambda_cache")
     return Path("data/yambda")
 
 

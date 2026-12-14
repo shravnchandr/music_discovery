@@ -91,6 +91,80 @@ def test_add_recent_item_plays_exact():
     assert out["recent_7d_plays"].to_list() == [0, 1, 2, 2, 0]
 
 
+def test_add_recent_item_completions_excludes_skips():
+    # Plays of (u=1, item=5):
+    # day 0: complete (100)  -> recent_7d_comp = 0
+    # day 2: SKIP (10)       -> recent_7d_comp = 1 (day 0)
+    # day 3: complete (100)  -> recent_7d_comp = 1 (day 0 only; day 2 skip excluded!)
+    # day 8: complete (100)  -> recent_7d_comp = 1 (day 3 only; day 0 is 8d ago!)
+    # day 9: complete (100)  -> recent_7d_comp = 2 (day 3, day 8)
+    rows = [
+        (1, 5, 0 * 86400, 1, 100, 200, "listen"),
+        (1, 5, 2 * 86400, 1, 10, 200, "listen"),
+        (1, 5, 3 * 86400, 1, 100, 200, "listen"),
+        (1, 5, 8 * 86400, 1, 100, 200, "listen"),
+        (1, 5, 9 * 86400, 1, 100, 200, "listen"),
+    ]
+    df = pl.DataFrame(
+        rows,
+        schema={
+            "uid": pl.UInt32,
+            "item_id": pl.UInt32,
+            "timestamp": pl.UInt32,
+            "is_organic": pl.UInt8,
+            "played_ratio_pct": pl.UInt16,
+            "track_length_seconds": pl.UInt32,
+            "event_type": pl.Utf8,
+        },
+        orient="row",
+    )
+    listens = skips.prepare_listens(df)
+    out = skips.add_recent_item_completions(listens, window_sec=7 * 86400)
+    assert out["recent_7d_completions"].to_list() == [0, 1, 1, 1, 2]
+
+
+def test_same_artist_and_causal_dislikers():
+    # Artist 10 owns items 1, 2; Artist 20 owns item 3.
+    amap = pl.DataFrame({"artist_id": [10, 10, 20], "item_id": [1, 2, 3]}, schema={"artist_id": pl.UInt32, "item_id": pl.UInt32})
+    rows = [
+        # User 1: 2 dislikes in warm-up (< day 30) -> included
+        (1, 1, 0, 0, 100, 200, "listen"),
+        (1, 2, 200, 0, 10, 200, "listen"),   # same artist as prev comp (item 1 -> artist 10)
+        (1, 3, 250, 0, 10, 200, "listen"),   # diff artist from prev comp (still item 1 -> artist 10!)
+        (1, 2, 210, 0, None, None, "dislike"),
+        (1, 3, 260, 0, None, None, "dislike"),
+        # User 2: 2 dislikes AFTER day 30 only -> MUST be excluded from causal active dislikers!
+        (2, 1, 0, 0, 100, 200, "listen"),
+        (2, 2, 40 * 86400, 0, None, None, "dislike"),
+        (2, 3, 41 * 86400, 0, None, None, "dislike"),
+    ]
+    df = pl.DataFrame(
+        rows,
+        schema={
+            "uid": pl.UInt32,
+            "item_id": pl.UInt32,
+            "timestamp": pl.UInt32,
+            "is_organic": pl.UInt8,
+            "played_ratio_pct": pl.UInt16,
+            "track_length_seconds": pl.UInt32,
+            "event_type": pl.Utf8,
+        },
+        orient="row",
+    )
+    listens = skips.prepare_listens(df, amap)
+    u1 = listens.filter(pl.col("uid") == 1)
+    assert u1["same_artist_as_prev_comp"].to_list() == [None, 1, 0]
+    act = skips.causal_active_dislikers(listens, df, per_user_warmup_sec=30 * 86400, min_warmup_dislikes=2)
+    assert act.tolist() == [1]
+
+
+def test_prepare_listens_strictly_nondecreasing_per_user():
+    events, amap, _ = data.make_synthetic_yambda(n_users=40, n_items=120, days=90, seed=5)
+    listens = skips.prepare_listens(events, amap)
+    diffs = listens["dt_prev_sec"].drop_nulls()
+    assert (diffs >= 0).all()
+
+
 def test_session_audio_features_exact_and_causal():
     # Three tracks with exact orthogonal/parallel unit vectors in R^3:
     # item 0: [1, 0, 0]  (warm-up taste!)
