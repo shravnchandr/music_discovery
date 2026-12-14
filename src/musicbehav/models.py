@@ -307,9 +307,10 @@ class ItemKNN:
     def score(self, users: np.ndarray) -> np.ndarray:
         return self._mask((self.W[users] @ self.S).toarray())
 
-    def score_with(self, profile: sp.csr_matrix, users: np.ndarray) -> np.ndarray:
-        """Score using an alternative user profile (e.g., recency-decayed plays) with fixed item similarities."""
-        return self._mask((weight_matrix(profile, self.weighting)[users] @ self.S).toarray())
+    def score_with(self, profile: sp.csr_matrix, users: np.ndarray, *, raw_profile: bool = False) -> np.ndarray:
+        """Score using an alternative user profile (e.g., recency-decayed plays or ACT-R) with fixed similarities."""
+        W_prof = profile.astype(np.float32, copy=False).tocsr() if raw_profile else weight_matrix(profile, self.weighting)
+        return self._mask((W_prof[users] @ self.S).toarray())
 
     def recommend_sparse(
         self,
@@ -317,6 +318,7 @@ class ItemKNN:
         k: int = 20,
         *,
         profile: sp.csr_matrix | None = None,
+        raw_profile: bool = False,
         exclude: sp.csr_matrix | None = None,
         tie_seed: int = 0,
         batch: int = 512,
@@ -329,7 +331,12 @@ class ItemKNN:
         """
         users = np.asarray(users, dtype=np.int32)
         out = np.empty((users.size, k), dtype=np.int32)
-        W_prof = self.W if profile is None else weight_matrix(profile, self.weighting).tocsr()
+        if profile is None:
+            W_prof = self.W
+        elif raw_profile:
+            W_prof = profile.astype(np.float32, copy=False).tocsr()
+        else:
+            W_prof = weight_matrix(profile, self.weighting).tocsr()
 
         rng = np.random.default_rng(tie_seed)
         tie_order = rng.permutation(self.n_items).astype(np.int32)
@@ -413,6 +420,164 @@ class ItemKNN:
                                 if filled == need:
                                     break
                     out[start + r] = np.concatenate([picked, fill])
+        return out
+
+    def recommend_sparse_signed(
+        self,
+        users: np.ndarray,
+        k: int = 20,
+        *,
+        pos_profile: sp.csr_matrix,
+        neg_profile: sp.csr_matrix | None = None,
+        beta: float = 0.0,
+        raw_profile: bool = False,
+        exclude: sp.csr_matrix | None = None,
+        tie_seed: int = 0,
+        batch: int = 512,
+    ) -> np.ndarray:
+        """Memory-safe sparse top-k for signed scores `W_pos @ S - beta * (W_neg @ S)`.
+
+        Both `pos_profile` and `neg_profile` pass through the same `weighting` transform (`log1p` by
+        default) unless `raw_profile=True`. Exact ranking order matches dense `benchmark.recommend`:
+        positive modelled > zero-scored modelled > negative modelled (descending) > unmodelled.
+        """
+        if neg_profile is None or beta == 0.0:
+            return self.recommend_sparse(
+                users, k=k, profile=pos_profile, raw_profile=raw_profile, exclude=exclude, tie_seed=tie_seed, batch=batch
+            )
+
+        users = np.asarray(users, dtype=np.int32)
+        out = np.empty((users.size, k), dtype=np.int32)
+        if raw_profile:
+            W_pos = pos_profile.astype(np.float32, copy=False).tocsr()
+            W_neg = neg_profile.astype(np.float32, copy=False).tocsr()
+        else:
+            W_pos = weight_matrix(pos_profile, self.weighting).tocsr()
+            W_neg = weight_matrix(neg_profile, self.weighting).tocsr()
+        beta_f = np.float32(beta)
+
+        rng = np.random.default_rng(tie_seed)
+        tie_order = rng.permutation(self.n_items).astype(np.int32)
+        tie_rank = np.empty(self.n_items, dtype=np.int32)
+        tie_rank[tie_order] = np.arange(self.n_items, dtype=np.int32)
+
+        is_mod = np.zeros(self.n_items, dtype=bool)
+        is_mod[self.items] = True
+        mod_tie_order = tie_order[is_mod[tie_order]]
+        unmod_tie_order = tie_order[~is_mod[tie_order]]
+
+        for start in range(0, users.size, batch):
+            stop = min(start + batch, users.size)
+            ub = users[start:stop]
+            B = ((W_pos[ub] @ self.S) - beta_f * (W_neg[ub] @ self.S)).tocsr()
+            ex = exclude[ub] if exclude is not None else None
+
+            for r in range(len(ub)):
+                lo, hi = B.indptr[r], B.indptr[r + 1]
+                cols = B.indices[lo:hi]
+                vals = B.data[lo:hi]
+
+                ex_cols = ex.indices[ex.indptr[r] : ex.indptr[r + 1]] if ex is not None else np.empty(0, dtype=np.int32)
+                if cols.size and ex_cols.size:
+                    pos = np.searchsorted(ex_cols, cols)
+                    is_ex = (pos < ex_cols.size) & (ex_cols[np.minimum(pos, ex_cols.size - 1)] == cols)
+                    cols = cols[~is_ex]
+                    vals = vals[~is_ex]
+
+                if cols.size:
+                    pos_m = vals > 0.0
+                    neg_m = vals < 0.0
+                    p_cols, p_vals = cols[pos_m], vals[pos_m]
+                    n_cols, n_vals = cols[neg_m], vals[neg_m]
+                else:
+                    p_cols = n_cols = np.empty(0, dtype=np.int32)
+                    p_vals = n_vals = np.empty(0, dtype=np.float32)
+
+                if p_cols.size >= k:
+                    if p_cols.size > k:
+                        thr = -np.partition(-p_vals, k - 1)[k - 1]
+                        above = p_cols[p_vals > thr]
+                        above_v = p_vals[p_vals > thr]
+                        if above.size:
+                            above = above[np.lexsort((tie_rank[above], -above_v))]
+                        need = k - above.size
+                        if need > 0:
+                            tied = p_cols[p_vals == thr]
+                            if tied.size > need:
+                                pick = np.argpartition(tie_rank[tied], need - 1)[:need]
+                                tied = tied[pick]
+                            tied = tied[np.argsort(tie_rank[tied])]
+                            chosen = np.concatenate([above, tied])[:k]
+                        else:
+                            chosen = above[:k]
+                    else:
+                        chosen = p_cols[np.lexsort((tie_rank[p_cols], -p_vals))]
+                    out[start + r] = chosen
+                else:
+                    picked_list: list[np.ndarray] = []
+                    if p_cols.size:
+                        picked_list.append(p_cols[np.lexsort((tie_rank[p_cols], -p_vals))])
+                    need = k - p_cols.size
+
+                    # Tier 2: zero-scored modelled items (exclude picked, excluded, AND strictly negative items)
+                    blocked_zero = set(p_cols.tolist())
+                    if ex_cols.size:
+                        blocked_zero.update(ex_cols.tolist())
+                    if n_cols.size:
+                        blocked_zero.update(n_cols.tolist())
+
+                    zero_fill = np.empty(need, dtype=np.int32)
+                    filled = 0
+                    for item in mod_tie_order:
+                        iv = int(item)
+                        if iv not in blocked_zero:
+                            zero_fill[filled] = iv
+                            filled += 1
+                            if filled == need:
+                                break
+                    if filled:
+                        picked_list.append(zero_fill[:filled])
+                    need -= filled
+
+                    # Tier 3: negative-scored modelled items (descending score, tie_rank tie-break)
+                    if need > 0 and n_cols.size:
+                        if n_cols.size > need:
+                            thr = -np.partition(-n_vals, need - 1)[need - 1]
+                            above = n_cols[n_vals > thr]
+                            above_v = n_vals[n_vals > thr]
+                            if above.size:
+                                above = above[np.lexsort((tie_rank[above], -above_v))]
+                            rem = need - above.size
+                            if rem > 0:
+                                tied = n_cols[n_vals == thr]
+                                if tied.size > rem:
+                                    pick = np.argpartition(tie_rank[tied], rem - 1)[:rem]
+                                    tied = tied[pick]
+                                tied = tied[np.argsort(tie_rank[tied])]
+                                neg_take = np.concatenate([above, tied])[:need]
+                            else:
+                                neg_take = above[:need]
+                        else:
+                            neg_take = n_cols[np.lexsort((tie_rank[n_cols], -n_vals))]
+                        picked_list.append(neg_take)
+                        need -= neg_take.size
+
+                    # Tier 4: unmodelled items (by tie_order)
+                    if need > 0:
+                        blocked_unmod = set(ex_cols.tolist()) if ex_cols.size else set()
+                        unmod_fill = np.empty(need, dtype=np.int32)
+                        u_filled = 0
+                        for item in unmod_tie_order:
+                            iv = int(item)
+                            if iv not in blocked_unmod:
+                                unmod_fill[u_filled] = iv
+                                u_filled += 1
+                                if u_filled == need:
+                                    break
+                        if u_filled:
+                            picked_list.append(unmod_fill[:u_filled])
+
+                    out[start + r] = np.concatenate(picked_list)[:k]
         return out
 
 
