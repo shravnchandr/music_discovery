@@ -174,6 +174,8 @@ Running log of hypotheses, diagnostics, model changes, and results for **music-s
 
 ## E04 · Phase 2 Temporal Benchmark & Classic Baselines (`04_temporal_benchmark.ipynb`) — **PRE-REGISTERED (AMENDED BEFORE RESULTS)**
 
+> **Protocol note:** The protocol below is copied verbatim from commit `a663839`, written before any E04 results. Its references to "E05" mean the skip-aware modelling experiment, since renamed E06.
+
 **Goal:** Establish a leak-free, high-power temporal evaluation benchmark on full Yambda-50M and lock in tuned completion-only baselines (`>=50%`) that E05's behavioral skip-aware models must beat.
 
 ### Pre-registered Evaluation Protocol
@@ -195,7 +197,56 @@ Running log of hypotheses, diagnostics, model changes, and results for **music-s
   - `ALS` (vectorized CG implicit ALS on `log1p` completed plays, `min_users=5`, 10 iterations): sweep `factors ∈ {32, 64}`, `alpha ∈ {1, 5}`, `reg ∈ {10, 50}` on **validation** (averaged over **3 seeds** per setting); choose the setting maximizing mean validation **Track A Recall@20**, then evaluate 3 seeds on test.
 - **Infrastructure sanity gate before E05:** Tuned `ItemKNN` and `ALS` must both significantly beat `Popularity (28d)` on Track A Recall@20 and NDCG@20 (`paired_user_ci` excluding 0).
 
-*(Results pending Kaggle execution.)*
+---
+
+### Results
+
+**Splits & Reachability Ceiling (`window_days = 14`, `gap_sec = 1800`, `min_users = 5`):**
+- **Validation (`val_sp`):** 10,000 users, 900,260 items, **160,580** modelled (`>= 5` completed train listeners). Track A (Never-Completed Organic Discovery): **6,229 users**, median 14 targets, **reachability ceiling = 77.4%**. Track A all-source: 7,455 users. Track B full organic: 6,774 users.
+- **Test (`test_sp`):** 10,000 users, 934,057 items, **167,912** modelled (`>= 5` completed train listeners). Track A: **6,994 users**, median 13 targets, **reachability ceiling = 78.2%**. Track A all-source: 8,474 users. Track B full organic: 7,649 users.
+
+**1. Validation-Only Tuning (`val_sp`, Track A Never-Completed Organic Discovery):**
+- **Val reference — `Popularity (28d)`:** Recall@20 = `0.0284`, NDCG@20 = `0.0259`, Cov = `0.03%`.
+- **`ItemKNN` half-life sweep (`k=100, log, min_users=5`):** `none` `0.0223` · `90d` `0.0241` · `30d` `0.0259` · **`7d` `0.0315`** (NDCG `0.0287`, Cov `3.89%`). **Chosen: `7d`.** *(At lower edge of the grid.)*
+- **`ALS` grid (10 iters, 4 CG steps, 3 seeds each):** `64f, α=5, reg=50` = **`0.0271 ± 0.0003`** (ties `64f, α=5, reg=10` `0.0271 ± 0.0002`); `64f, α=1` = `0.0261–0.0262`; `32f` = `0.0243–0.0256`. **Chosen: `factors=64, alpha=5.0, reg=50.0`.** *(Both `factors=64` and `alpha=5` sit at the upper edge of the grid; `reg` makes no difference.)*
+
+**2. Test Evaluation — Track A (PRIMARY: Never-Completed Organic Discovery, `n = 6,994` users; reachability ceiling 78.2%):**
+
+| Model | Recall@20 | NDCG@20 | Hit@20 | SkipHit@20 *(desc.)* | DislikeHit@20 *(desc.)* | Coverage |
+|---|---:|---:|---:|---:|---:|---:|
+| Random | 0.0000 | 0.0000 | 0.0003 | 0.0010 | 0.00000 | 21.38% |
+| Popularity (all-time) | 0.0178 | 0.0162 | 0.1160 | 0.1656 | 0.00372 | 0.04% |
+| Popularity (28d) | 0.0245 | 0.0227 | 0.1427 | 0.2047 | 0.00429 | 0.03% |
+| ItemKNN (all-time) | 0.0207 | 0.0183 | 0.1413 | 0.1926 | 0.00257 | 2.70% |
+| **ItemKNN (tuned: 7d)** | **0.0311** | **0.0276** | 0.1869 | 0.2432 | 0.00329 | 4.23% |
+| ALS (`64f, α=5, reg=50`; 3-seed avg) | 0.0273 | 0.0241 | **0.1962** | 0.2393 | 0.00419 | 1.98% |
+
+**Paired within-user bootstrap 95% CIs on Track A (`2,000` resamples, `n = 6,994`):**
+
+| Comparison (`A − B`) | Recall@20 | NDCG@20 | SkipHit@20 *(desc.)* |
+|---|---|---|---|
+| `ItemKNN (7d) − Popularity (28d)` | **+0.0067 [+0.0037, +0.0096]** | **+0.0048 [+0.0021, +0.0074]** | +0.0385 [+0.0270, +0.0495] |
+| `ALS (tuned) − Popularity (28d)` | **+0.0029 [+0.0003, +0.0056]** | +0.0014 [−0.0007, +0.0036] | +0.0346 [+0.0233, +0.0455] |
+| `ALS (tuned) − ItemKNN (7d)` | **−0.0038 [−0.0062, −0.0013]** | **−0.0034 [−0.0054, −0.0013]** | −0.0039 [−0.0143, +0.0061] |
+| `ItemKNN (7d) − ItemKNN (all-time)` | **+0.0104 [+0.0084, +0.0123]** | **+0.0093 [+0.0076, +0.0110]** | +0.0506 [+0.0425, +0.0591] |
+
+**Secondary & Track B Reference Tables (Test):**
+- **Track A Secondary — Never-Completed All-Source Discovery (`n = 8,474`):** `Popularity (28d)` Recall `0.0348` / NDCG `0.0353`; `ItemKNN (all-time)` `0.0445` / `0.0443`; **`ItemKNN (7d)` `0.0635` / `0.0643`** (Hit `0.4226`); `ALS` `0.0512` / `0.0506` (Hit `0.3975`). All-source recall is ~2× organic-only recall.
+- **Track B — Full Organic Listening incl. Repeats (`n = 7,649`):** `Popularity (28d)` Recall `0.0539` / NDCG `0.0585`; **`Favourites (all-time)` `0.2981` / `0.3054`**; **`Favourites (7d)` `0.2857` / `0.3149`**; `ItemKNN (7d)` `0.1283` / `0.1304`; `ALS` `0.0871` / `0.0894`.
+
+### Pre-Registered Gate Verdict & Implications for E06
+
+| Model | Recall@20 vs. `Pop (28d)` | NDCG@20 vs. `Pop (28d)` | Gate Verdict |
+|---|---|---|---|
+| `ItemKNN (7d)` | +0.0067 [+0.0037, +0.0096] | +0.0048 [+0.0021, +0.0074] | **PASS** |
+| `ALS (64f, α=5, reg=50)` | +0.0029 [+0.0003, +0.0056] | +0.0014 [−0.0007, +0.0036] | **FAIL (NDCG CI includes 0)** |
+
+- **Overall infrastructure gate verdict: FAIL (for ALS).** `ItemKNN (7d)` passes cleanly and beats `ALS` on both Track A (`+0.0038` Recall, `+0.0034` NDCG) and Track B (`0.1283` vs. `0.0871`), matching Yambda's official benchmark ranking.
+- **Grid-edge remediation before E06:** Both winning settings hit grid boundaries (`ItemKNN` at `7d`, the shortest half-life tested; `ALS` at `64f, α=5`, the largest values tested). Before attributing any E06 gain to skip semantics, E06 must extend the `ItemKNN` half-life grid (`1d, 3d, 7d`) and either extend the `ALS` grid (`128f`, `α ∈ {5, 10, 20}`, plus recency) on GPU or demote `ALS`/`WRMF-NR` to a secondary comparator behind `ItemKNN`.
+- **Statistical power / Minimum Detectable Effect (MDE) warning:** On Yambda-50M (`n = 6,994`), Track A Recall@20 is ~`0.031` and paired 95% CI half-widths are **±0.0020 to ±0.0025** (~6.5–8% relative). Published MF skip-negative gains (3–5% relative ≈ `+0.0010` to `+0.0016` absolute) sit **below** what Yambda-50M can reliably detect. Before running E06, decide and pre-register either: (a) moving E06 to **Yambda-500M** (`flat/500m/multi_event.parquet`, 3.84 GB, 100k users → ~3× narrower CIs, MDE ≈ `±0.0006–0.0008`), or (b) staying on Yambda-50M with an explicitly pre-registered MDE (`~±0.0020`), interpreting any null as "smaller than ~6.5% relative".
+- **Recency dominance:** `Popularity (28d)` (`0.0245`) beats all-time `ItemKNN` (`0.0207`), and adding a 7-day half-life gives `ItemKNN` a `+0.0104` (+50% relative) jump—recency carries most of the signal on this discovery task.
+- **Descriptive exposure checks:** `SkipHit@20` tracks model accuracy (`Random 0.001` → `Pop28 0.205` → `ItemKNN 7d 0.243`), confirming raw `SkipHit@20` measures exposure overlap rather than safety; `DislikeHit@20` is ~0.3% of users.
+- **Compute note:** 27 CPU ALS fits took ~90 min on Kaggle CPU; E06 GPU work will follow a CPU↔GPU equivalence unit test and a 1-seed GPU timing check.
 
 ---
 
