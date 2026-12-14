@@ -9,3 +9,5 @@ data/
 *.pt
 *.ckpt
 .DS_Store
+research_notes/
+reports/
