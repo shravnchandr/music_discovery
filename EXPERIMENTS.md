@@ -105,6 +105,7 @@ Running log of hypotheses, diagnostics, model changes, and results for **music-s
 1. **Test A — Skips predict lower return at every familiarity level:** Within the same user and familiarity bin, skips have strictly lower 30-day organic return than completed plays for both recommended and organic listens (directly correcting E01's claim that treating skips as negative "punishes favourites").
    - For **recommended plays (`is_organic = 0`)**, the paired absolute gap is essentially **flat** across familiarity (`−3.86, −3.33, −4.05, −4.49 pp`); the *ratio* moves toward 1 (`0.497 → 0.887`) only because the baseline return rate rises with familiarity.
    - For **organic plays (`is_organic = 1`)**, the paired absolute gap *does* shrink with familiarity (`−13.39 → −6.18 pp`, ratio `0.512 → 0.918`).
+   - **Correction (E07 Q1):** the two bullets above describe percentage points only. As a ratio or odds ratio the penalty shrinks with familiarity for both sources, so no recommended-vs-organic difference is claimed.
    - Among active dislikers (`>=5` dislikes), explicit dislike rates on skips fall monotonically with familiarity (`2.25% → 0.63%` rec), and by dwell time **plateau from 15 s onward** (`1.44%` at `0–5s` → `2.11%` at `5–15s` → `2.68%, 2.78%, 2.59%` at `15–30s / 30–60s / 60s+`).
 2. **Test B — Audio acoustic-shift hypothesis is NULL:** On the pre-stated question (does `acoustic_shift = cos_sess − cos_long` separate context skips from taste skips?), the per-user `skip/comp` organic return ratio is flat across quartiles (`0.490, 0.478, 0.478, 0.497`), and active-disliker dislike differences are small (`0.34–0.48 pp`) and non-monotonic across Q2–Q4. Raw `cos_sess` differences (`−0.02` to `−0.09`) lack a scale benchmark and do not control for same-artist continuity. No evidence here yet to add audio features to session models.
 3. **Test C — Satiation asymmetry is confounded by context migration and skip-counting:**
@@ -162,6 +163,7 @@ Running log of hypotheses, diagnostics, model changes, and results for **music-s
 
 - **Survived cleanly:**
   1. **Skips are negative at every familiarity level**, with a flat absolute organic-return penalty on rec plays (`−3.3` to `−4.5pp`), a shrinking absolute penalty on organic plays (`−13.4 → −6.2pp`), and a 3.6× familiarity drop in causal active-disliker explicit dislikes (`2.67% → 0.75%`).
+     *Correction (E07 Q1): the flat-vs-shrinking contrast holds only in percentage points and is no longer claimed as a difference between sources.*
   2. **Interaction granularity matters:** `0%` plays carry `< 0.5×` the explicit dislike rate of `1–49%` skips for familiarity `0`, `1–2`, and `3–9` (ratios `0.445–0.488`, close to the `0.5` cutoff; did not hold at `10+`, ratio `0.77`, CI incl. 0), and dislikes on unseen rec skips rise from `0–5s` (`1.76%`) to a plateau from `15s+` (`3.21–3.42%`).
   3. **Same-day (`<1d`) repeat penalty on feeds (Test D)** AND **cross-artist acoustic continuity (`−0.19` to `−0.30 SD`, Test 3)** are both real, though standardized audio continuity is modest.
 - **Not established / died:**
@@ -629,6 +631,41 @@ Verbatim JSON exported from Notebook 08 Cell 4 (every locked model will be refit
 
 ---
 
+### E06a Test Results (`notebooks/09_e06a_500m_test.ipynb`, `test_sp`, Run Once) — **NO-GO**
+
+**Checks:** 62,448 confirmatory users (69,442 in all); 87.98% of targets are in the model's catalogue; all hardware equivalence checks passed.
+
+**Primary test.** The locked arm, `Disentangled Skip-ItemKNN (1d) + D2`, had to beat all seven comparators on Recall@20. It beat six and lost to the same model without skips.
+
+| Comparator | Recall@20 | Locked arm minus comparator [95% CI] | Result |
+|---|---|---|---|
+| **`ItemKNN (1d) + D2`** | 0.03765 | **−0.00025 [−0.00035, −0.00014]** | **Fail** |
+| `Uniform Skip-ItemKNN (1d) + D2` | 0.03687 | +0.00053 [+0.00031, +0.00075] | Pass |
+| `ItemKNN (1d)` | 0.03645 | +0.00095 [+0.00072, +0.00118] | Pass |
+| `TorchALS (7d)` | 0.03624 | +0.00116 [+0.00016, +0.00219] | Pass |
+| `Uniform WRMF-NR (7d)` | 0.03607 | +0.00133 [+0.00032, +0.00237] | Pass |
+| `Filter-only ItemKNN (1d)` | 0.02898 | +0.00843 [+0.00791, +0.00894] | Pass |
+| `ACT-R ItemKNN (d=0.5)` | 0.02544 | +0.01196 [+0.01110, +0.01275] | Pass |
+
+The locked arm scored 0.03740. Its loss to `ItemKNN + D2` is about 0.7% relative: reliable, but small. The wins over the plain models come from the D2 offsets, not from skips.
+
+**Secondary test (`WRMF-NR`, Holm 97.5% CI).** `Disentangled WRMF-NR − TorchALS`: −0.00007 [−0.00011, −0.00005], about −0.2% relative; same-seed differences −0.00004, −0.00006 and −0.00012. Disentangled beat uniform by +0.00010 [+0.00006, +0.00013]. Total penalty weight was not matched, so this may only mean that a smaller penalty does less harm.
+
+**Pre-run expectations (Table 5b, additive contributions to the overall Recall@20 difference):**
+
+| Contrast | Pool 1 (new artist) | Pool 2 (known artist) | Pool 3 (heard, never completed) | Overall |
+|---|---|---|---|---|
+| `ItemKNN + D2` vs `ItemKNN` | −0.00139 | +0.00150 | +0.00109 | +0.00119 |
+| `Disentangled WRMF-NR` vs `TorchALS` | −0.00001 | −0.00001 | −0.00005 | −0.00007 |
+
+1. **No-go for the primary arm:** met.
+2. **D2 gains come from Pools 2 and 3, at Pool 1's expense:** met.
+3. **`WRMF-NR`'s loss is concentrated in Pool 3:** met by the cutoff. From the rounded figures, Pool 3 accounts for roughly 60–85% of the loss, and all three seeds are negative. The loss itself is tiny.
+
+**Conclusion:** in both model families, the skip penalties selected on validation gave slightly worse discovery rankings than leaving skips out. This covers the tested designs only (penalties on ItemKNN neighbours and `WRMF-NR` negatives).
+
+---
+
 ## E07 · Why Doesn't a Signal That Predicts Lower Return Help Ranking? — **PRE-REGISTERED (Committed Before Any Notebook 09 Output Was Seen and Before Any E07 Code)**
 
 **Puzzle:** E02 found that skipped tracks return less often than completed ones, yet on `val_sp` every tested skip penalty lowered Track A Recall@20 (E06a). **Proposed explanation:** E02 compares a skip with a *completion*, but a discovery ranker mostly compares it with tracks the user has *never heard*. A skip could be worse than a completion and still better than no exposure.
@@ -720,3 +757,60 @@ Verbatim JSON exported from Notebook 08 Cell 4 (every locked model will be refit
 
 - **Known limitation, float32 rounding:** with a 1-day half-life, scores from plays roughly a month old are so small that adding a D2 offset can make different scores identical. This affects only tracks that get an offset (Pools 2 and 3), and the extra ties can hide a real difference. If it matters, the pre-registered result stands and this is reported as a limitation; adding offsets in float64 would be a separately logged follow-up run.
 - **Order of work:** each notebook is written up on its own pre-registered terms before any are compared. Only Q1 decides whether Q2 goes ahead, and the results of notebooks 09 and 11 do not change Q2's design.
+
+### E07 Q1 Results (`notebooks/10_e07_q1_replication.ipynb`) — **REPLICATES**
+
+**Gate:** passed; the code reproduced E03's corrected Test A on the 50M users. **New data:** 285,897,068 plays from 71,069 users outside Yambda-50M.
+
+**Primary (0 prior completions):**
+
+| Source | Skip minus completion [95% CI] | Bar (whole CI below) | E02 | Result |
+|---|---|---|---|---|
+| Recommended | −3.79pp [−3.86, −3.71] | −1.9pp | −3.86pp | Pass |
+| Organic | −12.72pp [−12.83, −12.60] | −6.7pp | −13.39pp | Pass |
+
+**Secondary (skip = under 50%, as in E02):**
+
+| Source | Prior completions | Users | Completed → skipped | Gap | Ratio | Odds ratio |
+|---|---|---|---|---|---|---|
+| Recommended | 0 | 63,342 | 7.53% → 3.74% | −3.79pp | 0.497 | 0.478 |
+| Recommended | 1–2 | 56,592 | 10.59% → 7.15% | −3.45pp | 0.675 | 0.649 |
+| Recommended | 3–9 | 47,256 | 18.32% → 14.56% | −3.76pp | 0.795 | 0.760 |
+| Recommended | 10+ | 30,014 | 40.85% → 36.51% | −4.34pp | 0.894 | 0.833 |
+| Organic | 0 | 64,601 | 26.73% → 14.01% | −12.72pp | 0.524 | 0.447 |
+| Organic | 1–2 | 61,118 | 46.41% → 35.95% | −10.46pp | 0.775 | 0.648 |
+| Organic | 3–9 | 56,674 | 61.66% → 53.23% | −8.44pp | 0.863 | 0.707 |
+| Organic | 10+ | 45,244 | 75.79% → 69.89% | −5.91pp | 0.922 | 0.741 |
+
+- Every gap, ratio and odds ratio has a 95% CI on the lower-return side. Using `1–49%` skips only gives the same picture (−3.67pp and −13.03pp for unseen tracks).
+- **Per-user and event-pooled estimates disagree for familiar recommended plays**, as in E02: the pooled ratio is 1.060 at `3–9` and 1.213 at `10+`. The per-user estimate leads.
+- **No recommended-vs-organic difference is claimed.** None of the five contrasts agrees on all three scales, under either skip definition. In percentage points the penalty shrinks with familiarity only for organic plays, but as a ratio or an odds ratio it shrinks for both. **This withdraws the E02–E03 reading that the penalty shrinks with familiarity only for organic plays.**
+
+**Conclusion:** skipped tracks return less often than completed ones at the same familiarity, with nearly the same effect size in new users. These users share E02's platform and period, so this is a modest test. Q2 may go ahead as logged.
+
+### E07 Metric Test Results (`notebooks/11_e07_metric_test.ipynb`) — **FAIL: A USEFUL GAIN IS RULED OUT**
+
+**Gate:** passed; all 12 of notebook 08's Recall@20 and NDCG@20 values reproduced. **Data:** 50,369 users and 4,712,592 tracks (3,072,613 completed, 1,639,979 skipped).
+
+| Model | AUC | Gain over no penalty [95% CI] | Gain without D2 offsets |
+|---|---|---|---|
+| No penalty | 0.5401 | – | – |
+| `m05_l00`, `β = 0.1` | 0.5397 | −0.0004 [−0.0007, −0.0000] | −0.0005 |
+| `m05_l00`, `β = 0.25` | 0.5396 | −0.0005 [−0.0008, −0.0001] | −0.0007 |
+| `m05_l00`, `β = 0.5` | 0.5394 | −0.0006 [−0.0011, −0.0002] | −0.0010 |
+| **`m05_l00`, `β = 1.0` (primary)** | 0.5390 | **−0.0011 [−0.0016, −0.0006]** | −0.0014 |
+| `m025_l00`, `β = 0.1` (locked arm) | 0.5397 | −0.0004 [−0.0007, −0.0000] | −0.0005 |
+| Track's training skip rate | 0.5521 | +0.0120 [+0.0099, +0.0138] | – |
+
+- **Verdict:** the whole CI is below the 0.005 bar. The loss grows with the penalty but is very small at every strength.
+- **Offsets:** there is no gain with or without them, so by the reading rules this kind of penalty does not help here. The no-offset scores have no offset rounding, so rounding is not hiding a gain.
+- **Weak scores throughout:** chance is 0.5, so even the skip-rate baseline separates completed from skipped tracks only slightly. In the base model 22.2% of tracks have a raw score of exactly 0 (19.8% of completed, 26.7% of skipped).
+- **Catalogue tracks only (secondary):** −0.0013 [−0.0019, −0.0007]. **Exploratory:** no gain for tracks never played before (−0.0011) or heard but never completed (−0.0035).
+- **Caveats:** the recommender chose these tracks, and a track skipped when recommended but completed in an organic play counts as skipped.
+
+**Conclusion:** penalising tracks similar to recent skips does not help order the tracks the recommender had already picked.
+
+### E07 So Far: What the Three Results Say Together
+- Skips are associated with lower return (Q1), yet the tested penalties help neither discovery (E06a test) nor ordering of tracks that were actually played (metric test).
+- **The proposed explanation is incomplete.** If penalties failed only because discovery compares skips with never-heard tracks, the metric test should have shown a gain.
+- **One remaining possibility, not yet tested:** Q1 concerns the skipped track itself, while the ItemKNN penalty acts on similar tracks, and the signal may not carry over to them. Q2b tests this, and Q2a compares skipped tracks with matched unheard ones. Q2's design is unchanged.
