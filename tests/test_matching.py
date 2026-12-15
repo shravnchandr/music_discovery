@@ -143,6 +143,12 @@ def test_nothing_after_t0_matters_and_shards_agree(world, result):
     assert {k: m.fingerprint() for k, m in _run(ev.filter(pl.col("timestamp") < t0), am, t0, 4, 7)[3].items()} == base
 
 
+def test_parallel_matching_gives_the_same_matches(result):
+    h, knn, prof, res = result
+    par = matching.match_all(h, knn, prof, batch=11, n_jobs=2)
+    assert {k: m.fingerprint() for k, m in par.items()} == {k: m.fingerprint() for k, m in res.items()}
+
+
 def test_neighbour_cap_and_sensitivity_profile(world, result, monkeypatch):
     ev, am, t0 = world
     h, knn, prof, _ = result

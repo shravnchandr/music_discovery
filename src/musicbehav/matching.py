@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import gc
 import hashlib
+import multiprocessing as mp
 from collections.abc import Callable, Iterator
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from types import SimpleNamespace
 
@@ -171,11 +173,40 @@ class _Group:
     known: np.ndarray
 
 
+@dataclass
+class _Pool:
+    mask: np.ndarray  # over all tracks; only valid until the next user
+    items: np.ndarray | None = None  # the same tracks listed, for small pools
+
+
+@dataclass
+class _ByCount:
+    """Modelled tracks grouped by listener count and shuffled within each count, for zero-score matching."""
+
+    order: np.ndarray
+    counts: np.ndarray  # listener counts that occur, ascending
+    starts: np.ndarray  # where each count's tracks start in `order`, plus the end
+    place: np.ndarray  # track -> position in `order`
+    by_artist: np.ndarray  # modelled tracks sorted by artist
+    artist_starts: np.ndarray
+
+
+def _by_count(hist: History, items: np.ndarray, seed: int) -> _ByCount:
+    perm = np.random.default_rng(seed).permutation(items)
+    order = perm[np.argsort(hist.listeners[perm], kind="stable")]
+    counts, starts = np.unique(hist.listeners[order], return_index=True)
+    place = np.full(hist.split.n_items, -1, dtype=np.int64)
+    place[order] = np.arange(order.size)
+    mapped = items[hist.item_artist[items] >= 0]
+    by_artist = mapped[np.argsort(hist.item_artist[mapped], kind="stable")]
+    artist_starts = np.searchsorted(hist.item_artist[by_artist], np.arange(int(hist.item_artist.max()) + 2))
+    return _ByCount(order, counts, np.append(starts, order.size), place, by_artist, artist_starts)
+
+
 def _user_states(
-    hist: History, knn: ItemKNN, profile: sp.csr_matrix, seed: int, batch: int
+    hist: History, knn: ItemKNN, W: sp.csr_matrix, seed: int, batch: int, users: np.ndarray
 ) -> Iterator[tuple[int, SimpleNamespace]]:
-    """Yield, for each user, the candidate pool and the groups of interest with their matching variables."""
-    W = weight_matrix(profile, knn.weighting).tocsr()
+    """Yield, for each of `users`, the candidate pool and the groups of interest with their matching variables."""
     S = knn.S
     n_items = hist.split.n_items
     modelled = np.zeros(n_items, dtype=bool)
@@ -184,19 +215,20 @@ def _user_states(
     n_artists = int(hist.item_artist.max()) + 1
     log_rank = np.full(n_items, np.nan)
 
-    def flag(*idx: np.ndarray) -> np.ndarray:
-        out = np.zeros(n_items, dtype=bool)
-        for x in idx:
-            out[x] = True
-        return out
+    # Catalogue-length masks are allocated once; each user's entries are set, then put back after the yield
+    unheard, clean = modelled.copy(), modelled.copy()
+    near_done_only = {s: np.zeros(n_items, dtype=bool) for s in SOURCES}
 
     def neighbours(items: np.ndarray) -> np.ndarray:
         items = items[modelled[items]]
-        return flag(*(S.indices[S.indptr[i] : S.indptr[i + 1]] for i in items))
+        if items.size == 0:
+            return np.empty(0, dtype=S.indices.dtype)
+        return np.unique(np.concatenate([S.indices[S.indptr[i] : S.indptr[i + 1]] for i in items]))
 
-    for start in range(0, hist.users.size, batch):
-        ub = hist.users[start : start + batch]
+    for start in range(0, users.size, batch):
+        ub = users[start : start + batch]
         B = (W[ub] @ S).tocsr()
+        B.sort_indices()
         for r, u in enumerate(ub):
             u = int(u)
             done = _row(hist.split.train_comp, u)
@@ -208,8 +240,11 @@ def _user_states(
             known_artist = np.zeros(n_artists + 1, dtype=bool)
             known_artist[hist.item_artist[done]] = True
             known_artist[-1] = False  # unmapped tracks (index -1) never count as known
-            unheard = modelled.copy()
-            unheard[_row(hist.heard, u)] = False
+            heard = _row(hist.heard, u)
+            near_skips = neighbours(_row(hist.week_skips, u))
+            unheard[heard] = False
+            clean[heard] = False
+            clean[near_skips] = False
 
             def group(items: np.ndarray, own: int) -> _Group:
                 # The user's own skip is one of a 2a track's recent listeners, so it is taken out
@@ -217,19 +252,23 @@ def _user_states(
                 return _Group(items, log_rank[items].copy(), ll, known_artist[hist.item_artist[items]])
 
             rng = np.random.default_rng([seed, int(hist.split.user_ids[u])])
-            near_skips = neighbours(_row(hist.week_skips, u))
             tasks = {}
             for s in SOURCES:
                 first = _row(hist.first_skip[s], u)
                 first = np.sort(first[modelled[first]])
-                near_first = neighbours(first) & unheard
-                near_done = neighbours(_row(hist.week_comps[s], u)) & unheard
-                tasks[("2a", s)] = (group(first, 1), unheard)
-                for name, mask, pool in (
-                    ("2b", near_first, unheard & ~near_skips),
-                    ("2b vs completed neighbours", near_first & ~near_done, near_done & ~near_first),
+                near_first = neighbours(first)
+                near_first = near_first[unheard[near_first]]
+                near_done = neighbours(_row(hist.week_comps[s], u))
+                near_done = near_done[unheard[near_done]]
+                done_only = near_done_only[s]
+                done_only[near_done] = True
+                first_only = near_first[~done_only[near_first]]
+                done_only[near_first] = False
+                tasks[("2a", s)] = (group(first, 1), _Pool(unheard))
+                for name, items, pool in (
+                    ("2b", near_first, _Pool(clean)),
+                    ("2b vs completed neighbours", first_only, _Pool(done_only, near_done[done_only[near_done]])),
                 ):
-                    items = np.flatnonzero(mask)
                     if items.size > MAX_NEIGHBOURS:
                         items = np.sort(rng.choice(items, MAX_NEIGHBOURS, replace=False))
                     tasks[(name, s)] = (group(items, 0), pool)
@@ -237,42 +276,81 @@ def _user_states(
                 tasks=tasks, log_rank=log_rank, log_listeners=log_listeners, known_artist=known_artist, scored=cols, rng=rng
             )
             log_rank[cols] = np.nan
+            unheard[heard] = modelled[heard]
+            clean[heard] = modelled[heard]
+            clean[near_skips] = modelled[near_skips]
+            for s in SOURCES:
+                near_done_only[s][tasks[("2b vs completed neighbours", s)][1].items] = False
+
+
+def _take(chosen: np.ndarray, d: float, found: int, ids: np.ndarray, dists: np.ndarray) -> int:
+    """Fill the next free control slots with `chosen`, all at distance `d`; return how many are now filled."""
+    chosen = chosen[: MAX_CONTROLS - found]
+    ids[found : found + chosen.size] = chosen
+    dists[found : found + chosen.size] = d
+    return found + chosen.size
 
 
 def _nearest_zero(
     g: _Group,
     m: np.ndarray,
-    pool: np.ndarray,
+    pool: _Pool,
     st: SimpleNamespace,
     hist: History,
-    by_count: tuple[np.ndarray, np.ndarray],
+    by: _ByCount,
     sd: float,
     out_i: np.ndarray,
     out_d: np.ndarray,
 ) -> None:
-    """Match zero-score tracks to zero-score pool tracks on listeners and known artist, random among ties."""
-    order, starts = by_count
+    """Match zero-score tracks to zero-score pool tracks on listeners and known artist, random among ties.
+
+    Counts are visited nearest first, starting at a random place in each count's shuffled tracks. Where few
+    tracks are eligible (known artists, or a listed pool) they are looked up directly, because scanning for
+    them can cover most of the catalogue. Both routes pick the same tracks and use the same random draws.
+    """
     widest = max(CALIPERS) * sd
+    listed: dict[bool, np.ndarray] = {}
+
+    def eligible(x: np.ndarray, known: bool) -> np.ndarray:
+        return pool.mask[x] & np.isnan(st.log_rank[x]) & (st.known_artist[hist.item_artist[x]] == known)
+
+    def positions(known: bool) -> np.ndarray:
+        if known not in listed:
+            if pool.items is not None:
+                x = pool.items
+            else:
+                spans = [by.by_artist[by.artist_starts[a] : by.artist_starts[a + 1]] for a in np.flatnonzero(st.known_artist)]
+                x = np.concatenate(spans) if spans else np.empty(0, dtype=by.by_artist.dtype)
+            listed[known] = np.sort(by.place[x[eligible(x, known)]])
+        return listed[known]
+
     for j in m:
-        x = g.log_listeners[j]
+        x, known = g.log_listeners[j], bool(g.known[j])
         lo = int(np.ceil(np.expm1(x - widest) - 1e-9))
         hi = int(np.floor(np.expm1(x + widest) + 1e-9))
-        counts = np.arange(max(lo, 0), min(hi, starts.size - 2) + 1)
-        dist = np.abs(np.log1p(counts) - x)
+        c0, c1 = np.searchsorted(by.counts, [lo, hi + 1])
+        dist = np.abs(np.log1p(by.counts[c0:c1]) - x)
+        near = np.argsort(dist, kind="stable")
+        dist = dist / sd if sd > 0 else np.zeros_like(dist)
         found = 0
-        for c in np.argsort(dist, kind="stable"):
-            tie = order[starts[counts[c]] : starts[counts[c] + 1]]
-            if tie.size == 0:
-                continue
-            offset = int(st.rng.integers(tie.size))  # start anywhere in the shuffled tie group
+        if known or pool.items is not None:
+            pos = positions(known)
+            edge = np.searchsorted(pos, by.starts[c0 : c1 + 1])
+            n_ok = np.diff(edge)[near]
+            visited = near[: int(np.searchsorted(np.cumsum(n_ok), MAX_CONTROLS)) + 1]
+            # One draw for every count visited, whether or not it holds an eligible track
+            offsets = st.rng.integers(np.diff(by.starts)[c0 + visited])
+            for c, offset in zip(visited[n_ok[: visited.size] > 0], offsets[n_ok[: visited.size] > 0]):
+                tie = pos[edge[c] : edge[c + 1]]
+                cut = np.searchsorted(tie, by.starts[c0 + c] + offset)
+                found = _take(by.order[np.concatenate([tie[cut:], tie[:cut]])], dist[c], found, out_i[j], out_d[j])
+            continue
+        for c in near:
+            tie = by.order[by.starts[c0 + c] : by.starts[c0 + c + 1]]
+            offset = int(st.rng.integers(tie.size))
             for b in range(0, tie.size, 256):
                 block = tie[(offset + np.arange(b, min(b + 256, tie.size))) % tie.size]
-                good = pool[block] & np.isnan(st.log_rank[block])
-                good &= st.known_artist[hist.item_artist[block]] == g.known[j]
-                take = block[good][: MAX_CONTROLS - found]
-                out_i[j, found : found + take.size] = take
-                out_d[j, found : found + take.size] = dist[c] / sd if sd > 0 else 0.0
-                found += take.size
+                found = _take(block[eligible(block, known)], dist[c], found, out_i[j], out_d[j])
                 if found == MAX_CONTROLS:
                     break
             if found == MAX_CONTROLS:
@@ -303,48 +381,27 @@ class Matches:
         return h.hexdigest()[:16]
 
 
-def match_all(
-    hist: History,
-    knn: ItemKNN,
-    profile: sp.csr_matrix,
-    *,
-    seed: int = 0,
-    batch: int = 256,
-    progress: Callable[[str, int, int], None] | None = None,
-) -> dict[tuple[str, str], Matches]:
-    """Match every analysis and source. The first pass sets caliper SDs, the second finds controls."""
-    keys = [(a, s) for s in SOURCES for a in ANALYSES]
-    n_users = hist.users.size
+KEYS = [(a, s) for s in SOURCES for a in ANALYSES]
+_JOB: tuple | None = None  # (hist, knn, W, seed, batch, sds, by_count), inherited by forked workers
 
-    def tick(stage: str, n: int) -> None:
-        if progress is not None and (n % 5000 == 0 or n == n_users):
-            progress(stage, n, n_users)
 
-    values: dict[tuple[str, str], list[np.ndarray]] = {k: [] for k in keys}
-    for n, (_, st) in enumerate(_user_states(hist, knn, profile, seed, batch), 1):
-        for k in keys:
+def _scales_chunk(users: np.ndarray) -> dict[tuple[str, str], np.ndarray]:
+    """Matching variables of every group of interest, for the caliper SDs."""
+    hist, knn, W, seed, batch, _, _ = _JOB
+    values = {k: [np.empty((0, 2))] for k in KEYS}
+    for _, st in _user_states(hist, knn, W, seed, batch, users):
+        for k in KEYS:
             g = st.tasks[k][0]
             values[k].append(np.column_stack([g.log_rank, g.log_listeners]))
-        tick("scales", n)
-    sds = {}
-    for k in keys:
-        v = np.concatenate(values.pop(k)) if n_users else np.empty((0, 2))
-        z = np.isnan(v[:, 0])
-        sds[k] = {
-            "log_rank": float(v[~z, 0].std()) if (~z).any() else 0.0,
-            "log_listeners": float(v[~z, 1].std()) if (~z).any() else 0.0,
-            "log_listeners_zero": float(v[z, 1].std()) if z.any() else 0.0,
-        }
+    return {k: np.concatenate(v) for k, v in values.items()}
 
-    # Tracks grouped by listener count, shuffled within each count, for zero-score matching
-    perm = np.random.default_rng(seed).permutation(knn.items)
-    order = perm[np.argsort(hist.listeners[perm], kind="stable")]
-    starts = np.searchsorted(hist.listeners[order], np.arange(int(hist.listeners.max()) + 2))
-    by_count = (order, starts)
 
-    rows: dict[tuple[str, str], list[tuple]] = {k: [] for k in keys}
-    for n, (u, st) in enumerate(_user_states(hist, knn, profile, seed, batch), 1):
-        for k in keys:
+def _match_chunk(users: np.ndarray) -> dict[tuple[str, str], list[tuple]]:
+    """Nearest controls for every track of interest, one tuple of columns per user."""
+    hist, knn, W, seed, batch, sds, by_count = _JOB
+    rows: dict[tuple[str, str], list[tuple]] = {k: [] for k in KEYS}
+    for u, st in _user_states(hist, knn, W, seed, batch, users):
+        for k in KEYS:
             g, pool = st.tasks[k]
             if g.items.size == 0:
                 continue
@@ -353,7 +410,7 @@ def match_all(
             dist = np.full((g.items.size, MAX_CONTROLS), np.inf)
             zero = np.isnan(g.log_rank)
             scale = np.array([max(sd["log_rank"], 1e-12), max(sd["log_listeners"], 1e-12)])
-            cand = np.sort(st.scored[pool[st.scored]])
+            cand = st.scored[pool.mask[st.scored]]
             cand_known = st.known_artist[hist.item_artist[cand]]
             for kn in (False, True):
                 m = np.flatnonzero(~zero & (g.known == kn))
@@ -379,11 +436,69 @@ def match_all(
                     np.where(ctrl >= 0, st.log_rank[safe], np.nan), np.where(ctrl >= 0, st.log_listeners[safe], np.nan),
                 )
             )  # fmt: skip
-        tick("matching", n)
+    return rows
+
+
+def match_all(
+    hist: History,
+    knn: ItemKNN,
+    profile: sp.csr_matrix,
+    *,
+    seed: int = 0,
+    batch: int = 256,
+    n_jobs: int = 1,
+    progress: Callable[[str, int, int], None] | None = None,
+) -> dict[tuple[str, str], Matches]:
+    """Match every analysis and source. The first pass sets caliper SDs, the second finds controls.
+
+    `n_jobs > 1` forks workers that share the matrices and only use NumPy and SciPy. Each user has their own
+    random generator, so the result does not depend on `n_jobs` or `batch`.
+    """
+    global _JOB
+    n_users = hist.users.size
+    chunks = [hist.users[i : i + batch] for i in range(0, n_users, batch)]
+    W = weight_matrix(profile, knn.weighting).tocsr()
+
+    def run(stage: str, work: Callable) -> list:
+        out, n = [], 0
+        # Unlike mp.Pool, the executor raises if a worker is killed (e.g. out of memory) instead of hanging
+        pool = ProcessPoolExecutor(n_jobs, mp_context=mp.get_context("fork")) if n_jobs > 1 else None
+        try:
+            for chunk, res in zip(chunks, pool.map(work, chunks) if pool else map(work, chunks)):
+                out.append(res)
+                n += chunk.size
+                if progress is not None:
+                    progress(stage, n, n_users)
+        finally:
+            if pool:
+                pool.shutdown(cancel_futures=True)
+        return out
+
+    try:
+        _JOB = (hist, knn, W, seed, batch, None, None)
+        scales = run("scales", _scales_chunk)
+        sds = {}
+        for k in KEYS:
+            v = np.concatenate([np.empty((0, 2)), *(c[k] for c in scales)])
+            z = np.isnan(v[:, 0])
+            sds[k] = {
+                "log_rank": float(v[~z, 0].std()) if (~z).any() else 0.0,
+                "log_listeners": float(v[~z, 1].std()) if (~z).any() else 0.0,
+                "log_listeners_zero": float(v[z, 1].std()) if z.any() else 0.0,
+            }
+        del scales
+        _JOB = (hist, knn, W, seed, batch, sds, _by_count(hist, knn.items, seed))
+        chunk_rows = run("matching", _match_chunk)
+    finally:
+        _JOB = None
 
     empty = [np.empty(0, np.int32)] * 2 + [np.empty(0, bool)] * 2 + [np.empty(0)] * 2
     empty += [np.empty((0, MAX_CONTROLS), np.int32)] + [np.empty((0, MAX_CONTROLS))] * 3
-    return {k: Matches(*(map(np.concatenate, zip(*rows[k])) if rows[k] else empty), sd=sds[k]) for k in keys}
+    out = {}
+    for k in KEYS:
+        rows = [r for c in chunk_rows for r in c[k]]
+        out[k] = Matches(*(map(np.concatenate, zip(*rows)) if rows else empty), sd=sds[k])
+    return out
 
 
 def balance(m: Matches, caliper: float, *, zero: bool = False) -> dict[str, float]:
