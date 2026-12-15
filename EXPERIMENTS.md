@@ -567,3 +567,53 @@ E04's 50M settings and 28-day popularity bar do **not** carry over, and E04b's m
   4. **D2 three-pool offsets drive the entire gain over Tier 1 (`+0.00160 [+0.00138, +0.00183]`, +4.3% rel.):** Notably, the validation-optimal Pool 3 offset is **positive (`delta_3 = +0.5`, alongside `delta_2 = +0.5`)**, while `Filter-only` (dropping skipped tracks) loses `−0.00667` (−17.8%)—confirming that previously skipped tracks (11.03% of Track A targets) still carry strong positive topical/familiarity signal for future organic discovery.
   5. **`0%` ablation is null in both families** (`−0.00002 ± 0.00005` in `ItemKNN`; `+0.00000 ± 0.00001` in `WRMF-NR`), confirming E05's prediction.
   6. Per pre-registration, we lock `Disentangled Skip-ItemKNN (1d) + D2` as the single primary arm and `Disentangled WRMF-NR (7d)` as the secondary-family arm and run the one-shot `test_sp` refit in Notebook 09 to confirm these effects out-of-sample and decompose them by Pool 1/2/3, C1 clean vs. rec-seeded artist, and exposure diagnostics.
+
+### E06a Locked Configuration for Notebook 09 (`test_sp` Refit Once — Committed Prior to Any `test_sp` Code)
+
+Verbatim JSON exported from Notebook 08 Cell 4 (every locked model will be refitted from scratch on `test_sp`'s training window using these exact hyperparameters and seeds `{0, 1, 2}`):
+
+```json
+{
+  "primary_winner": "Disentangled Skip-ItemKNN (1d) + D2",
+  "secondary_winner": "Disentangled WRMF-NR (7d)",
+  "itemknn": {
+    "hl": 1.0,
+    "k": 100,
+    "min_users": 5,
+    "d2_delta2": 0.5,
+    "d2_delta3": 0.5,
+    "uniform_beta": 0.1,
+    "disentangled_beta": 0.1,
+    "disentangled_preset": "m025_l00",
+    "zero_ablation_w_zero": 0.1
+  },
+  "wrmf": {
+    "factors": 128,
+    "alpha": 5.0,
+    "reg": 50.0,
+    "hl": 7.0,
+    "uniform_alpha_neg": 0.5,
+    "disentangled_alpha_neg": 0.5,
+    "disentangled_preset": "m025_l00",
+    "zero_ablation_w_zero": 0.1
+  },
+  "diagnostics": {
+    "hl_1d": {
+      "half_life_days": 1.0,
+      "n_skip_events_1_49": 119079378.0,
+      "share_skip_weight_gt_001": 0.034326254206668766,
+      "n_zero_events": 30912665.0,
+      "share_zero_weight_gt_001": 0.03362275623923075,
+      "n_missing_len_skips": 0.0
+    },
+    "hl_7d": {
+      "half_life_days": 7.0,
+      "n_skip_events_1_49": 119079378.0,
+      "share_skip_weight_gt_001": 0.21991451786051486,
+      "n_zero_events": 30912665.0,
+      "share_zero_weight_gt_001": 0.21874791448747624,
+      "n_missing_len_skips": 0.0
+    }
+  }
+}
+```
