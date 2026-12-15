@@ -625,3 +625,65 @@ Verbatim JSON exported from Notebook 08 Cell 4 (every locked model will be refit
   }
 }
 ```
+
+---
+
+## E07 · Why Doesn't a Signal That Predicts Lower Return Help Ranking? — **PRE-REGISTERED (Committed Before Any Notebook 09 Output Was Seen and Before Any E07 Code)**
+
+**Puzzle:** E02 found that skipped tracks return less often than completed ones, yet on `val_sp` every tested skip penalty lowered Track A Recall@20 (E06a). **Proposed explanation:** E02 compares a skip with a *completion*, but a discovery ranker mostly compares it with tracks the user has *never heard*. A skip could be worse than a completion and still better than no exposure.
+
+**Shared rules:** Yambda-500M users outside Yambda-50M; equal-weight per-user estimates; user-level bootstrap 95% CIs (2,000 resamples). Events from `test_start = t_max - 14d` onwards are dropped before anything is computed, so no anchor or outcome falls in the final 14 days.
+
+### Q1 — Replication of E02 Test A
+- **Method (unchanged from E02):** skip = `played_ratio_pct < 50` (**including 0% plays**); per-user 30d warm-up; 30d lookahead; 1-hour minimum return gap; outcome `future_organic_complete`; paired within-user `skip - completion`.
+- **Primary pass (both required), tracks with 0 prior completions:** the whole 95% CI lies below **−1.9pp** for recommended plays and below **−6.7pp** for organic plays (half of E02's −3.86pp and −13.39pp).
+- **Secondary:** familiarity `1–2`, `3–9`, `10+`; `1–49%` skips only; absolute gaps, ratios and odds ratios together. A recommended-vs-organic difference is claimed only if it holds on all three scales.
+- **If it fails:** stop and rethink; the first half of the puzzle is gone.
+- **Scope:** new users, but the same platform and period, so this is a modest test.
+
+### Q2 — Are Skipped Tracks, and Their Neighbours, Better or Worse Candidates Than Matched Unheard Tracks?
+- **Dates:** primary `T0 = test_start - 30d`; repeat at `T0 - 37d` (the two skip weeks and outcome windows do not overlap). Users need at least 30 days of history before T0. `ItemKNN` (`k = 100`, `log`, `min_users = 5`, `hl = 1d`) is refitted on data before each T0; only modelled tracks are eligible.
+- **Outcome:** organic completion within 30 days after T0, for every group.
+
+| Analysis | Group of interest | Matched controls |
+|---|---|---|
+| **2a** | First heard as a recommended `1–49%` skip in the 7 days before T0, not completed by T0 | Never heard before T0 |
+| **2b** | Unheard before T0, and in the top-100 `ItemKNN` neighbours (the skipped track's row of `S`) of a 2a skip | Unheard, and not a neighbour of any `1–49%` skip that week |
+| **2b, second comparison** | Same as 2b | Unheard neighbours of that week's completed recommended plays; tracks in both neighbour sets are excluded from both |
+
+- The same analyses are run for organic skips as a secondary result.
+- **Matching (within user):** on (i) the track's **rank** by `ItemKNN` score at T0 among the user's never-completed modelled tracks, log scale, (ii) log1p of distinct listeners in the 28 days before T0, each within 0.2 SD (SD over the pooled group of interest), and (iii) exact known-artist status at T0. Up to 5 nearest controls per track, reusable within a user. 2b uses at most 50 seeded random tracks per user.
+  - *Rank replaces raw log score:* at `hl = 1d`, scores span about 30 orders of magnitude, so in a simulation a 0.2 SD caliper on log score let scores differ by about 70×; on log rank it is about 1.2×.
+  - Zero-score tracks have no meaningful rank. They are matched only with each other and reported separately.
+- **Balance check, run and committed with outcomes hidden:** at least 50% of tracks matched and standardised differences below 0.1. If it fails, widen the caliper to 0.3 SD once, then lock. If it still fails, report Q2 as limited to the matched tracks.
+- **Sensitivity:** rank from completions before the skip week only.
+- **Estimate:** average a track's controls, then average over the user's matched tracks, then over users. Report the ratio of the two mean rates and the percentage-point gap.
+
+| 95% CI of the ratio | Verdict |
+|---|---|
+| Entirely above 1.10 | Better |
+| Entirely below 0.90 | Worse |
+| Entirely within 0.90–1.10 | Practically the same |
+| Anything else | Inconclusive |
+
+| 2a (track) | 2b (neighbours) | Reading |
+|---|---|---|
+| Better | Better | Skips are weak positives; supports the proposed explanation |
+| Worse | Worse | The proposed explanation fails |
+| Better | Worse | Conflicts with the penalty results; investigate before recommending anything |
+| Worse | Better | Conflicts with the penalty results; investigate before recommending anything |
+
+- "Practically the same" or "Inconclusive" in either column means no claim about its sign. The verdict uses the primary T0; if the earlier T0 gives the opposite verdict, no sign is claimed.
+- The E06a penalties used recommended *and* organic skips, so the penalty results are called explained only if both sources give the same verdict.
+- **Limit:** Yandex chose what to play, probably using information we cannot match on. "Better" would show that skipped tracks are good *candidates*, not that being played or skipped caused the return.
+
+### Metric Test — Do Skip Penalties Help Where Completions and Skips Are Compared Directly?
+- **Task:** within-user AUC for completed vs. `1–49%` skipped tracks among recommended plays in the `val_sp` evaluation window, limited to tracks never completed in training. Ties count as half; users need at least one of each.
+- **Primary:** `ItemKNN (1d) + D2 (+0.5, +0.5)` with the `m05_l00` penalty at `β = 1.0`, against the same model without it. **Pass:** AUC gain of at least **0.005** with the CI above zero.
+- **Secondary:** `β = 0.1, 0.25, 0.5` as a dose-response curve; the locked arm (`m025_l00`, `β = 0.1`); and each track's training skip rate as a simple baseline.
+- **Disclosure:** `β = 1.0` was chosen after seeing its `val_sp` Recall@20 (−5.2% with D2), but not its AUC. The locked arm moved Recall by only 0.5%, so it is probably too weak for this test.
+
+### Registered Later
+- **Q3 (do skip terms improve discovery?)** and **Q4 (do real skip types beat shuffled ones?)** get their own entry after these results and after the D2 grid is widened. Intended bars: at least 1% relative Recall@20 over re-tuned `ItemKNN + D2` with the CI above zero, and the same margin over shuffled labels averaged over several shuffles. If Q3 fails, skip terms are dropped from the ranker whatever Q4 shows. `val_sp` has already been used for selection, so any winner needs confirming on fresh users.
+
+*The half-gap, 10%, 0.005 and 1% cutoffs are judgement calls fixed here in advance.*
