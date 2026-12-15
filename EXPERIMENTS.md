@@ -707,3 +707,16 @@ Verbatim JSON exported from Notebook 08 Cell 4 (every locked model will be refit
   - **Descriptive table without D2 offsets:** the penalty changes `sd_u`, and so the size of the offsets. This shows how much of any change comes from the penalty itself.
   - **Share of tracks with a raw score of exactly 0:** if it is high, the model has little to rank on and a small effect means less.
   - **Label caveat:** a track skipped when recommended but completed in an organic play still counts as skipped.
+
+### E07 Reading Rules (Logged While Notebooks 09, 10 and 11 Were Running, Before Any Output Was Seen)
+- **Metric test, with vs. without D2 offsets** (the verdict always comes from the pre-registered table with offsets):
+
+| With offsets | Without offsets | Likely reading |
+|---|---|---|
+| Gain | Gain | The penalty itself helps order these tracks |
+| Gain | No gain | The gain probably comes from the offset size changing, not from the skip signal |
+| No gain | Gain | Offsets or rounding may be hiding an effect; worth a logged follow-up |
+| No gain | No gain | This kind of penalty does not help here |
+
+- **Known limitation, float32 rounding:** with a 1-day half-life, scores from plays roughly a month old are so small that adding a D2 offset can make different scores identical. This affects only tracks that get an offset (Pools 2 and 3), and the extra ties can hide a real difference. If it matters, the pre-registered result stands and this is reported as a limitation; adding offsets in float64 would be a separately logged follow-up run.
+- **Order of work:** each notebook is written up on its own pre-registered terms before any are compared. Only Q1 decides whether Q2 goes ahead, and the results of notebooks 09 and 11 do not change Q2's design.
