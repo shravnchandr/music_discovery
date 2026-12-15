@@ -84,13 +84,24 @@ shutil.copytree(code, "/tmp/pkg/musicbehav", dirs_exist_ok=True)
 os.environ["PYTHONPATH"] = "/tmp/pkg"
 import nbformat
 from nbclient import NotebookClient
-from nbclient.exceptions import CellExecutionError
+from nbclient.exceptions import CellExecutionError, CellTimeoutError
+class StreamingClient(NotebookClient):
+    """Also print cell output as it arrives, so the Kaggle log shows progress while the run is going."""
+    def output(self, outs, msg, display_id, cell_index):
+        if msg["msg_type"] == "stream":
+            print(msg["content"]["text"], end="", flush=True)
+        return super().output(outs, msg, display_id, cell_index)
 nb = nbformat.reads(base64.b64decode(NOTEBOOK).decode(), as_version=4)
-client = NotebookClient(nb, timeout=None, kernel_name="python3", resources={"metadata": {"path": "/kaggle/working"}})
+# Kaggle stops a run at 12 hours and the notebook would be lost, so stop any one cell at 11 and save
+client = StreamingClient(nb, timeout=CELL_TIMEOUT, kernel_name="python3", resources={"metadata": {"path": "/kaggle/working"}})
 try:
     client.execute()
 except CellExecutionError as e:
     print("CELL ERROR:", str(e)[-2500:])
+except CellTimeoutError as e:
+    print("CELL TIMEOUT:", str(e)[-500:])
+    cell = next(c for c in reversed(nb.cells) if c.cell_type == "code" and c.get("outputs"))
+    cell.outputs.append(nbformat.v4.new_output("error", ename="CellTimeoutError", evalue="stopped by kaggle_run.py", traceback=[]))
 finally:
     nbformat.write(nb, "/kaggle/working/executed.ipynb")
     print("saved /kaggle/working/executed.ipynb")
@@ -114,7 +125,7 @@ def run(notebook: Path, out: Path, sync: bool, gpu: bool) -> None:
     extra = nb.metadata.get("musicbehav", {}).get("datasets", [])
     pins = [f"{p}=={md.version(p)}" for p in PINNED]
     payload = base64.b64encode(nbformat.writes(nb).encode()).decode()
-    (stage / "run.py").write_text(f"PINS = {pins!r}\nCODE_HASH = {code_hash()!r}\nNOTEBOOK = {payload!r}\n" + RUNNER)
+    (stage / "run.py").write_text(f"PINS = {pins!r}\nCODE_HASH = {code_hash()!r}\nNOTEBOOK = {payload!r}\nCELL_TIMEOUT = {11 * 3600}\n" + RUNNER)
     (stage / "kernel-metadata.json").write_text(
         json.dumps(
             {
