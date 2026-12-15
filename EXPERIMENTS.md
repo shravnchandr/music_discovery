@@ -662,6 +662,10 @@ The locked arm scored 0.03740. Its loss to `ItemKNN + D2` is about 0.7% relative
 2. **D2 gains come from Pools 2 and 3, at Pool 1's expense:** met.
 3. **`WRMF-NR`'s loss is concentrated in Pool 3:** met by the cutoff. From the rounded figures, Pool 3 accounts for roughly 60–85% of the loss, and all three seeds are negative. The loss itself is tiny.
 
+**Two readings to avoid:**
+- **D2's gain is not better new-artist discovery.** Among users with new-artist targets, Recall@20 on those targets falls by about 20% (0.01171 → 0.00935). Overall Recall rises because known artists and previously heard tracks gain more.
+- **Filter-only's loss does not show that skips are positive.** Against `ItemKNN (1d)` it loses 0.00748 overall: +0.00129 from Pool 1, +0.00205 from Pool 2 and −0.01081 from Pool 3. Hiding skipped tracks removes valid targets and frees slots for others, so the result depends on whether returning to a skipped track counts as discovery. Any paper has to justify that definition.
+
 **Conclusion:** in both model families, the skip penalties selected on validation gave slightly worse discovery rankings than leaving skips out. This covers the tested designs only (penalties on ItemKNN neighbours and `WRMF-NR` negatives).
 
 ---
@@ -783,7 +787,7 @@ The locked arm scored 0.03740. Its loss to `ItemKNN + D2` is about 0.7% relative
 | Organic | 10+ | 45,244 | 75.79% → 69.89% | −5.91pp | 0.922 | 0.741 |
 
 - Every gap, ratio and odds ratio has a 95% CI on the lower-return side. Using `1–49%` skips only gives the same picture (−3.67pp and −13.03pp for unseen tracks).
-- **Per-user and event-pooled estimates disagree for familiar recommended plays**, as in E02: the pooled ratio is 1.060 at `3–9` and 1.213 at `10+`. The per-user estimate leads.
+- **Per-user and event-pooled estimates disagree for familiar recommended plays**, as in E02: the pooled ratio is 1.060 [1.043, 1.077] at `3–9` and 1.213 [1.186, 1.241] at `10+`, which suggests skips lead to *more* returns, while the per-user ratios (0.795 and 0.894) say fewer. At `3–9` the 50M pooled interval in E02 included 1; here both exclude it. The per-user estimate leads. This is one of the clearest methodological findings, now seen in new users.
 - **No recommended-vs-organic difference is claimed.** None of the five contrasts agrees on all three scales, under either skip definition. In percentage points the penalty shrinks with familiarity only for organic plays, but as a ratio or an odds ratio it shrinks for both. **This withdraws the E02–E03 reading that the penalty shrinks with familiarity only for organic plays.**
 
 **Conclusion:** skipped tracks return less often than completed ones at the same familiarity, with nearly the same effect size in new users. These users share E02's platform and period, so this is a modest test. Q2 may go ahead as logged.
@@ -808,9 +812,16 @@ The locked arm scored 0.03740. Its loss to `ItemKNN + D2` is about 0.7% relative
 - **Catalogue tracks only (secondary):** −0.0013 [−0.0019, −0.0007]. **Exploratory:** no gain for tracks never played before (−0.0011) or heard but never completed (−0.0035).
 - **Caveats:** the recommender chose these tracks, and a track skipped when recommended but completed in an organic play counts as skipped.
 
-**Conclusion:** penalising tracks similar to recent skips does not help order the tracks the recommender had already picked.
+- **Scope:** only ItemKNN neighbour penalties were tested here, not uniform or `WRMF-NR` ones. They also fade fast: with the 1-day half-life, only about 3.4% of past skips keep a weight above 0.01.
+- **Lead, not a finding:** the skip-rate baseline hints that *which track it is* matters more than this user's recent skips of similar tracks. It pools every user's plays and is still weak.
+
+**Conclusion:** penalising tracks similar to *recent* skips does not help order the tracks the recommender had already picked. This is not a result about skips in general.
 
 ### E07 So Far: What the Three Results Say Together
 - Skips are associated with lower return (Q1), yet the tested penalties help neither discovery (E06a test) nor ordering of tracks that were actually played (metric test).
 - **The proposed explanation is incomplete.** If penalties failed only because discovery compares skips with never-heard tracks, the metric test should have shown a gain.
 - **One remaining possibility, not yet tested:** Q1 concerns the skipped track itself, while the ItemKNN penalty acts on similar tracks, and the signal may not carry over to them. Q2b tests this, and Q2a compares skipped tracks with matched unheard ones. Q2's design is unchanged.
+
+### E07 Q2 Expectations (Logged Before Any Q2 Code or Run)
+- **2b (neighbours):** "practically the same", given the metric test.
+- **2a (the skipped track itself):** no firm prediction.
