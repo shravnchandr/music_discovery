@@ -161,8 +161,9 @@ def run(notebook: Path, out: Path, sync: bool, gpu: bool) -> None:
     while True:
         time.sleep(20)
         status = kaggle("kernels", "status", ref, check=False).strip()
-        if "not found" in status.lower():
-            sys.exit(f"{ref} not found on Kaggle: {status}")
+        if "has status" not in status:  # a lost connection says nothing about the run, so keep waiting
+            print(f"  {int(time.time() - started):>4}s  status check failed: {status[-150:]}", flush=True)
+            continue
         state = status.split('"')[-2] if '"' in status else status
         print(f"  {int(time.time() - started):>4}s  {state}", flush=True)
         if any(s in state.lower() for s in ("complete", "error", "cancel")):
@@ -170,7 +171,11 @@ def run(notebook: Path, out: Path, sync: bool, gpu: bool) -> None:
 
     result = stage / "output"
     shutil.rmtree(result, ignore_errors=True)
-    kaggle("kernels", "output", ref, "-p", str(result))
+    for attempt in range(30):
+        kaggle("kernels", "output", ref, "-p", str(result), check=attempt == 29)
+        if (result / "executed.ipynb").exists():
+            break
+        time.sleep(60)
     executed = result / "executed.ipynb"
     if not executed.exists():
         sys.exit(f"no executed notebook in {result}; see log there ({state})")
