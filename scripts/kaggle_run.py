@@ -85,8 +85,8 @@ os.environ["PYTHONPATH"] = "/tmp/pkg"
 import nbformat
 from nbclient import NotebookClient
 from nbclient.exceptions import CellExecutionError, CellTimeoutError
+# Also print cell output as it arrives, so the Kaggle log shows progress while the run is going
 class StreamingClient(NotebookClient):
-    """Also print cell output as it arrives, so the Kaggle log shows progress while the run is going."""
     def output(self, outs, msg, display_id, cell_index):
         if msg["msg_type"] == "stream":
             print(msg["content"]["text"], end="", flush=True)
