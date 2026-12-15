@@ -702,3 +702,8 @@ Verbatim JSON exported from Notebook 08 Cell 4 (every locked model will be refit
 - **Skip-rate baseline:** `1–49%` skips / (`1–49%` skips + completions) per track, over all users and sources before `train_end`, shrunk towards the overall rate with a weight of 20 plays (fixed here, not tuned).
 - **Exploratory:** the same table split by whether the user had played the track before (Pool 3 vs. Pools 1 and 2).
 - **Scope:** the recommender chose which tracks appear, so this measures ranking among tracks it already picked.
+- **Additions before any Notebook 11 run (the primary test is unchanged):**
+  - **Reading a miss:** gain of at least 0.005 with the CI above zero = pass; whole CI below 0.005 = fail, a useful gain is ruled out; anything else = fails the bar but is inconclusive.
+  - **Descriptive table without D2 offsets:** the penalty changes `sd_u`, and so the size of the offsets. This shows how much of any change comes from the penalty itself.
+  - **Share of tracks with a raw score of exactly 0:** if it is high, the model has little to rank on and a small effect means less.
+  - **Label caveat:** a track skipped when recommended but completed in an organic play still counts as skipped.
