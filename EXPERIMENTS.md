@@ -825,3 +825,16 @@ The locked arm scored 0.03740. Its loss to `ItemKNN + D2` is about 0.7% relative
 ### E07 Q2 Expectations (Logged Before Any Q2 Code or Run)
 - **2b (neighbours):** "practically the same", given the metric test.
 - **2a (the skipped track itself):** no firm prediction.
+
+### E07 Q2 Matching Details (Pinned Before the Notebook 12 Run; Outcomes Hidden)
+The design is as registered. These are the choices it left open. `musicbehav.matching` drops every event from T0 onwards on loading and contains no outcome code; a test confirms that changing later events changes nothing.
+- **Groups:** "heard" means any listen, including 0% plays. A 2a track's first logged listen, in file order within ties, must be the `1–49%` skip. "Completed plays" in the second 2b comparison come from the same source as the skips. Its sample of up to 50 tracks is drawn after the overlap is removed.
+- **Model:** similarities are refitted on all users' completions before T0, as in E06a; only the estimates leave out the 50M users. Tied scores share their average rank.
+- **Listeners:** distinct users with a play of at least 1% in the 28 days before T0. For 2a tracks the user's own skip is subtracted, because unheard controls cannot include the user.
+- **Nearest:** smallest value of the larger of the two standardised differences, so the 0.2 SD matches are exactly the 0.3 SD matches that fall within 0.2.
+- **Zero-score tracks:** matched on listeners (with their own SD) and known-artist status, random among ties. They are left out of the 50% and 0.1 checks and reported separately.
+- **Balance:** standardised differences use the estimate's weights (controls → track → user) and the SD of the whole group of interest. The matched share counts tracks.
+- **Widening:** decided separately for each analysis and source. If either T0 fails at 0.2 SD, for any reason, both dates use 0.3 SD.
+- **Sensitivity:** ranks from completions before the skip week, with the same similarities and decay measured to T0; primary T0 only.
+- **Lock:** the notebook prints a fingerprint of every set of matches. The outcome notebook must reproduce them all before computing any outcome.
+- **Already seen:** balance, but no outcomes, for 368 users of the 50M sample in a code check. 2a and 2b matched over 90% of scored tracks, and the second 2b comparison about 20%. Nothing was changed as a result.
