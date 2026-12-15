@@ -484,3 +484,86 @@ E04's 50M settings and 28-day popularity bar do **not** carry over, and E04b's m
 8. **Two-notebook execution & test-split refit protocol:**
    - **Notebook 08 (`notebooks/08_e06a_500m_val.ipynb`, `val_sp` ONLY, `NB08_SYNTHETIC=1`, ~5h on Kaggle GPU):** Tunes all arms on `val_sp`, runs the `0%` ablation, measures true skip-arm-vs-base correlated half-widths, and locks the single overall primary skip-aware winner + secondary-family winner + Tier 2/3 winners. `test_sp` is never built or scored.
    - **Notebook 09 (`notebooks/09_e06a_500m_test.ipynb`, `test_sp` evaluated ONCE, `NB09_SYNTHETIC=1`, ~2h on Kaggle GPU):** Refits **every locked model from scratch on `test_sp`'s training window** with the locked hyperparameters from Notebook 08 and the exact same seeds `{0, 1, 2}` (never reusing `val_sp` fits), and reports the primary GO/NO-GO verdict, Holm-corrected secondary-family claim (97.5% CI), C1 & Pool 1–3 stratifications, all-users secondary, and Gruson (2019) exposure-conditioned diagnostics by `is_organic`.
+
+### E06a Validation Selection Results (`notebooks/08_e06a_500m_val.ipynb`, Kaggle Tesla T4, 8h 21m, `val_sp` ONLY; `test_sp` Untouched)
+
+- **Runtime safeguards, memory & exact E04b reproduction:**
+  - Live CPU vs. CUDA `TorchALS` (`< 1e-4` gate): `max|dU| = 5.36e-07`, `max|dV| = 5.66e-07`, `max|dScore| = 1.79e-07` (**PASSED**). Live CPU vs. CUDA `WRMF-NR` (`< 1e-4` gate): `max|dU| = 1.07e-06`, `max|dV| = 1.04e-06` (**PASSED**). Live `ItemKNN (n_jobs = 2)` bit-identity: **PASSED**.
+  - Memory & output hygiene: `val_sp` + pools RSS `3.73 GB`; `hl = 1d` skip matrices `8.87 GB`; after `ItemKNN` fit (`34.1 min`, `m = 550,457`, `S.nnz = 55,045,625`) `9.60 GB` (freed to `5.64 GB`); `hl = 7d` skip matrices `8.04 GB`; peak GPU VRAM `4.74 GB` (ALS) / `7.39 GB` (WRMF-NR on 16 GB T4). Output dir `124 KB` (zero cache leak).
+  - Exact Tier 1 reproduction of E04b: `ItemKNN (1d)` = `0.03757 / 0.03510` (exact match to E04b `0.03757 / 0.03510`); `TorchALS (128f, α=5, hl=7d)` = `0.03687 ± 0.00008 / 0.03267 ± 0.00004` (exact match to E04b `0.03687 / 0.03267`).
+- **`val_sp` confirmatory target breakdown (`n = 56,040` users, `1,456,474` Track A targets):** `Pool 1` = **50.75%**, `Pool 2` = **38.22%**, `Pool 3` = **11.03%** | `Clean` = **61.95%**, `RecSeeded` = **38.05%**. Candidate-set (`top-500 ∪ modelled Pool 3`) Recall ceiling = **`0.2778`**.
+- **Skip decay diagnostics (`119,079,378` `1–49%` training skips; `30,912,665` `0%` plays; `0` missing/zero-length skips):**
+  - `hl = 1d` (`Skip-ItemKNN`): **`3.43%`** of `1–49%` skips (`~4.09M` recent skips) and `3.36%` of `0%` plays carry decayed weight `> 0.01`.
+  - `hl = 7d` (`WRMF-NR`): **`21.99%`** of `1–49%` skips (`~26.2M` skips) and `21.87%` of `0%` plays carry decayed weight `> 0.01`.
+
+#### Full Cell 2 Sweep — `ItemKNN` Family (`hl_pos = 1d`, `hl_skip = 1d`, Confirmatory `n = 56,040`)
+
+| Arm / Sweep Point | Plain Recall@20 (no offsets) | `+D2` (`d2=+0.5, d3=+0.5`) Recall@20 | `+D2` NDCG@20 | Notes |
+|---|---:|---:|---:|---|
+| `ItemKNN (1d)` (`β = 0`, Tier 1) | `0.03757` | `0.03917` | `0.03629` | D2 offsets lift Recall by **`+0.00160`** (`d2=+0.5, d3=+0.5`) |
+| `ACT-R ItemKNN (d=0.5)` (Tier 3) | `0.02632` | — | `0.02321` *(plain)* | Landed near predicted `~0.028` (flat log decay, pre-run note) |
+| `Filter-only ItemKNN (1d)` (Tier 2) | `0.03089` | — | `0.02953` *(plain)* | Masking `1–49%` skips drops Recall by **`−0.00667` (−17.8%)** |
+| `Uniform Skip-ItemKNN` (`β = 0.1`) | `0.03682` | **`0.03820`** | **`0.03560`** | Monotonically decreases with `β` (both plain and `+D2`) |
+| `Uniform Skip-ItemKNN` (`β = 0.25`) | `0.03580` | `0.03730` | `0.03485` | — |
+| `Uniform Skip-ItemKNN` (`β = 0.5`) | `0.03430` | `0.03564` | `0.03346` | — |
+| `Uniform Skip-ItemKNN` (`β = 1.0`) | `0.03136` | `0.03278` | `0.03093` | — |
+| `Disentangled [m05_l00]` (`β = 0.1`) | `0.03731` | `0.03881` | `0.03602` | Stage A winner `β = 0.1`; also monotonic drop with `β` |
+| `Disentangled [m05_l00]` (`β = 0.25`) | `0.03697` | `0.03853` | `0.03581` | — |
+| `Disentangled [m05_l00]` (`β = 0.5`) | `0.03652` | `0.03807` | `0.03548` | — |
+| `Disentangled [m05_l00]` (`β = 1.0`) | `0.03570` | `0.03712` | `0.03478` | — |
+| **`Disentangled [m025_l00]` (`β = 0.1`)** | — | **`0.03896`** | **`0.03610`** | Stage B winner (**smallest negative-weight preset**) |
+| `Disentangled [m025_l01]` (`β = 0.1`) | — | `0.03885` | `0.03603` | Adding `w_low = 0.1` hurts slightly (`−0.00011`) |
+| `Disentangled [m05_l01]` (`β = 0.1`) | — | `0.03874` | `0.03597` | Largest disentangled weight hurts most among Stage B |
+| `Ablation: [m025_l00] + 0% (w_zero=0.1)` | — | `0.03894` | `0.03607` | vs. `w_zero=0`: `−0.00002 [−0.00007, +0.00003]` (null) |
+
+#### Full Cell 3 Sweep — `TorchALS / WRMF-NR` Family (`128f, α=5, reg=50, hl_pos=7d, hl_skip=7d`, 3 Seeds)
+
+| Arm / Sweep Point | Conf Recall@20 (± seed SD) | Conf NDCG@20 (± seed SD) | Fit s/seed | Peak VRAM |
+|---|---:|---:|---:|---:|
+| **`TorchALS (7d)` completion-only (`α_neg = 0`, Tier 1)** | **`0.03687 ± 0.00008`** | **`0.03267 ± 0.00004`** | `402.1s` | `4.74 GB` |
+| `Uniform WRMF-NR` (`α_neg = 0.5`) | **`0.03663 ± 0.00010`** | **`0.03245 ± 0.00006`** | `579.9s` | `7.39 GB` |
+| `Uniform WRMF-NR` (`α_neg = 1.0`) | `0.03637 ± 0.00008` | `0.03222 ± 0.00005` | `579.8s` | `7.39 GB` |
+| `Uniform WRMF-NR` (`α_neg = 2.0`) | `0.03596 ± 0.00010` | `0.03186 ± 0.00005` | `579.9s` | `7.39 GB` |
+| `Uniform WRMF-NR` (`α_neg = 5.0`) | `0.03489 ± 0.00006` | `0.03089 ± 0.00004` | `579.9s` | `7.39 GB` |
+| `Disentangled [m05_l00]` (`α_neg = 0.5`) | `0.03675 ± 0.00011` | `0.03256 ± 0.00005` | `517.6s` | `7.14 GB` |
+| `Disentangled [m05_l00]` (`α_neg = 1.0`) | `0.03663 ± 0.00010` | `0.03246 ± 0.00006` | `517.5s` | `7.14 GB` |
+| `Disentangled [m05_l00]` (`α_neg = 2.0`) | `0.03637 ± 0.00009` | `0.03224 ± 0.00005` | `517.9s` | `7.14 GB` |
+| `Disentangled [m05_l00]` (`α_neg = 5.0`) | `0.03586 ± 0.00012` | `0.03173 ± 0.00004` | `517.8s` | `7.14 GB` |
+| **`Disentangled [m025_l00]` (`α_neg = 0.5`)** | **`0.03678 ± 0.00011`** | **`0.03259 ± 0.00005`** | `517.5s` | `7.14 GB` |
+| `Disentangled [m025_l01]` (`α_neg = 0.5`) | `0.03676 ± 0.00011` | `0.03259 ± 0.00005` | `579.7s` | `7.39 GB` |
+| `Disentangled [m05_l01]` (`α_neg = 0.5`) | `0.03674 ± 0.00012` | `0.03255 ± 0.00005` | `579.9s` | `7.39 GB` |
+| `Ablation: [m025_l00] + 0% (w_zero=0.1)` | `0.03678 ± 0.00012` | `0.03259 ± 0.00005` | `543.3s` | `7.25 GB` |
+
+#### Validation Summary Table (With Exact Tuned Config Counts) & True Skip-Arm Paired Contrasts (`val_sp`, `n = 56,040`)
+
+| Arm | Tier | Tuned Configs | Conf Recall@20 | Conf NDCG@20 | All Recall@20 | All NDCG@20 |
+|---|---|---:|---:|---:|---:|---:|
+| `ItemKNN (1d)` | Tier 1 | `1` | `0.03757` | `0.03510` | `0.03771` | `0.03526` |
+| `ACT-R ItemKNN (d=0.5)` | Tier 3 | `1` | `0.02632` | `0.02321` | `0.02637` | `0.02334` |
+| **`ItemKNN (1d) + D2 offsets` (`d2=+0.5, d3=+0.5`)** | **Tier 3** | **`25`** | **`0.03917`** | **`0.03629`** | **`0.03925`** | **`0.03644`** |
+| `Filter-only ItemKNN (1d)` | Tier 2 | `1` | `0.03089` | `0.02953` | `0.03098` | `0.02963` |
+| `Uniform Skip-ItemKNN (1d) + D2` (`β=0.1`) | Tier 2 | `4` | `0.03820` | `0.03560` | `0.03830` | `0.03576` |
+| `Disentangled Skip-ItemKNN (1d) + D2` (`m025_l00, β=0.1`) | Disentangled | `7` | `0.03896` | `0.03610` | `0.03903` | `0.03627` |
+| `TorchALS (128f, α=5, hl=7d)` | Tier 1 | `1` | `0.03687` | `0.03267` | `0.03691` | `0.03272` |
+| `Uniform WRMF-NR (7d)` (`α_neg=0.5`) | Tier 2 | `4` | `0.03663` | `0.03245` | `0.03667` | `0.03250` |
+| `Disentangled WRMF-NR (7d)` (`m025_l00, α_neg=0.5`) | Disentangled | `7` | `0.03678` | `0.03259` | `0.03682` | `0.03264` |
+
+| Paired Contrast (`val_sp` Confirmatory `n = 56,040`) | Recall@20 Delta (95% CI, Half-Width) | NDCG@20 Delta (95% CI, Half-Width) |
+|---|---|---|
+| `ItemKNN + D2` vs. `ItemKNN (1d)` | **`+0.00160 [+0.00138, +0.00183]` (`±0.00023`)** | **`+0.00119 [+0.00106, +0.00132]` (`±0.00013`)** |
+| `Disentangled Skip-ItemKNN + D2` vs. `ItemKNN + D2` | **`−0.00021 [−0.00035, −0.00009]` (`±0.00013`)** | **`−0.00019 [−0.00027, −0.00011]` (`±0.00008`)** |
+| `Uniform Skip-ItemKNN + D2` vs. `ItemKNN + D2` | **`−0.00097 [−0.00121, −0.00074]` (`±0.00024`)** | **`−0.00069 [−0.00085, −0.00054]` (`±0.00015`)** |
+| `Disentangled Skip-ItemKNN + D2` vs. `Uniform Skip-ItemKNN + D2` | `+0.00075 [+0.00055, +0.00096]` (`±0.00021`) | `+0.00051 [+0.00039, +0.00064]` (`±0.00013`) |
+| `Filter-only ItemKNN` vs. `ItemKNN (1d)` | `−0.00667 [−0.00719, −0.00618]` (`±0.00051`) | `−0.00558 [−0.00597, −0.00520]` (`±0.00039`) |
+| `Disentangled WRMF-NR` vs. `TorchALS (7d)` | **`−0.00010 [−0.00013, −0.00007]` (`±0.00003`)** | **`−0.00008 [−0.00009, −0.00006]` (`±0.00002`)** |
+| `Uniform WRMF-NR` vs. `TorchALS (7d)` | **`−0.00025 [−0.00030, −0.00020]` (`±0.00005`)** | **`−0.00022 [−0.00025, −0.00020]` (`±0.00003`)** |
+| `Disentangled WRMF-NR` vs. `Uniform WRMF-NR` | `+0.00015 [+0.00011, +0.00019]` (`±0.00004`) | `+0.00014 [+0.00012, +0.00017]` (`±0.00002`) |
+| `Disentangled Skip-ItemKNN + D2` vs. `Disentangled WRMF-NR` | `+0.00218 [+0.00115, +0.00325]` (`±0.00105`) | `+0.00351 [+0.00263, +0.00444]` (`±0.00090`) |
+
+- **High-precision negative validation finding (consistent across BOTH families):**
+  1. **True skip-arm correlated half-widths are 3×–10× tighter than E04b's stand-ins:** `±0.00013–0.00024` in `ItemKNN` and `±0.00003–0.00005` in `WRMF-NR` (vs. `±0.00046–0.00058` stand-ins). This is **not** an underpowered null—it is a high-precision negative effect.
+  2. **Every non-zero negative skip weight hurts Track A organic discovery in both families:** Recall@20 decreases monotonically with `β` (plain and `+D2` `ItemKNN`) and with `α_neg` (`WRMF-NR`). In both families, validation picks the **smallest penalty strength** (`β = 0.1`, `α_neg = 0.5`) and the **smallest-weight preset** (`m025_l00`), yet still loses significantly to the zero-penalty backbone (`−0.00021 [−0.00035, −0.00009]` vs. `ItemKNN + D2`; `−0.00010 [−0.00013, −0.00007]` vs. `TorchALS 7d`).
+  3. **Why disentanglement beats uniform (`+0.00075` in ItemKNN, `+0.00015` in WRMF-NR):** Not because selective negative weights improve over zero, but because shrinking negative weights toward zero (`m025_l00`) does **less damage** than uniform negative weights.
+  4. **D2 three-pool offsets drive the entire gain over Tier 1 (`+0.00160 [+0.00138, +0.00183]`, +4.3% rel.):** Notably, the validation-optimal Pool 3 offset is **positive (`delta_3 = +0.5`, alongside `delta_2 = +0.5`)**, while `Filter-only` (dropping skipped tracks) loses `−0.00667` (−17.8%)—confirming that previously skipped tracks (11.03% of Track A targets) still carry strong positive topical/familiarity signal for future organic discovery.
+  5. **`0%` ablation is null in both families** (`−0.00002 ± 0.00005` in `ItemKNN`; `+0.00000 ± 0.00001` in `WRMF-NR`), confirming E05's prediction.
+  6. Per pre-registration, we lock `Disentangled Skip-ItemKNN (1d) + D2` as the single primary arm and `Disentangled WRMF-NR (7d)` as the secondary-family arm and run the one-shot `test_sp` refit in Notebook 09 to confirm these effects out-of-sample and decompose them by Pool 1/2/3, C1 clean vs. rec-seeded artist, and exposure diagnostics.
