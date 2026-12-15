@@ -838,3 +838,18 @@ The design is as registered. These are the choices it left open. `musicbehav.mat
 - **Sensitivity:** ranks from completions before the skip week, with the same similarities and decay measured to T0; primary T0 only.
 - **Lock:** the notebook prints a fingerprint of every set of matches. The outcome notebook must reproduce them all before computing any outcome.
 - **Already seen:** balance, but no outcomes, for 368 users of the 50M sample in a code check. 2a and 2b matched over 90% of scored tracks, and the second 2b comparison about 20%. Nothing was changed as a result.
+
+### E07 Q2 Rules Added While Notebook 12 Was Running (Before Any Balance Result or Outcome Was Seen)
+- **If a fingerprint does not match:** the profile behind the ranks is not guaranteed to repeat bit for bit, because Polars can add decimals in a varying order. In a repeat test about 1.8% of profile values changed in their last digits, although all fingerprints still agreed on 1,482 synthetic users. On the full data a near-tie could swap two ranks. If any fingerprint differs, compute no outcomes. Re-run the matching with the same code and calipers, save the matches to a file, confirm that the balance results agree, and lock that file instead.
+- **What 2a can show:** 2a leaves out skipped tracks the user completed before T0. That suits a ranker choosing at T0, but it misses the quickest returns. "Worse" would mean *a worse candidate by T0*, not that skipped tracks are worse in general. 2a rates cannot be compared directly with Q1's, whose 30 days start at the skip.
+- **If the second 2b comparison fails its balance check:** it is what separates "similar to a skip" from "similar to whatever was being played". If it is limited to matched tracks, a "better" or "worse" 2b result is not credited to skips specifically. The caliper is not widened beyond 0.3 SD and no other rule is loosened to reach 50%.
+- **After Notebook 12:**
+
+| Result | Next step |
+|---|---|
+| 2a and 2b pass | Build the outcome notebook as registered |
+| Only the second 2b comparison fails | Go ahead, with the limit above |
+| 2a or 2b fails after widening | Go ahead, but state that the result covers matched tracks only, and describe how they differ from the rest |
+| An error, or a match rate far from the 368-user check | Find out why before building anything |
+
+- **Zero-score tracks:** report their share next to the main result. They are outside the main estimate, so if there are many, Q2 describes only part of the skipped tracks.
