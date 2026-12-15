@@ -688,3 +688,8 @@ Verbatim JSON exported from Notebook 08 Cell 4 (every locked model will be refit
 - **Q3 (do skip terms improve discovery?)** and **Q4 (do real skip types beat shuffled ones?)** get their own entry after these results and after the D2 grid is widened. Intended bars: at least 1% relative Recall@20 over re-tuned `ItemKNN + D2` with the CI above zero, and the same margin over shuffled labels averaged over several shuffles. If Q3 fails, skip terms are dropped from the ranker whatever Q4 shows. `val_sp` has already been used for selection, so any winner needs confirming on fresh users.
 
 *The half-gap, 10%, 0.005 and 1% cutoffs are judgement calls fixed here in advance.*
+
+### E07 Q1 Implementation Details (Pinned Before the Notebook 10 Run)
+- **Code:** `musicbehav.returns` runs E02's own functions unchanged on shards of complete users. The last anchor time comes from the whole truncated log, not from each shard.
+- **Gate:** the same code must first reproduce E02 Test A on the 50M users (event and paired-user counts exactly; per-user rates and gaps to the published two decimals). If it does not, the notebook stops before touching the new users.
+- **Source difference:** organic minus recommended skip effect as a gap, log ratio and log odds ratio, per familiarity level and for the change from unseen to 10+, over the same users. A difference is claimed only if all three 95% CIs exclude zero in the same direction.
