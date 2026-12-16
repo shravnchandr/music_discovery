@@ -1344,3 +1344,43 @@ The change was made after seeing that `TorchALS` finds only 0.63% of smaller art
 **Kept for later, not tested here:** both models score tracks and take an artist's best one. That may waste `ItemKNN`'s neighbours on tracks by the same artist, and favour artists with many tracks in `TorchALS`. Models fitted on artists directly would test this.
 
 The run also saves one row per loved discovery (which lists contained it), so later questions need no new run. The file stays out of the repository.
+
+### E08 Step 3b Results (`notebooks/19_e08_second_chance_diagnostic.ipynb`) — **TWO DIFFERENT PROBLEMS; A SIMPLE MIX BEATS BOTH LISTS; HOLD LIFTED**
+
+**Run:** code `88479662bc65`, 66 minutes, no errors. Step 3's counts and main results were reproduced.
+
+Second chances are 20.2% of loved discoveries (12.7% for smaller artists, 9.4% under 100 listeners). The rest are first meetings.
+
+| Recall@20, per-user mean | All artists | Second chances | First meetings | Smaller artists | Smaller, first meetings |
+|---|---|---|---|---|---|
+| Popular artists | 7.26% | 12.16% | 5.69% | 0.00% | 0.00% |
+| Artists they've sampled | 9.25% | 38.58% | 0.54% | **6.04%** | 0.00% |
+| `TorchALS` 7 days | 9.19% | 18.45% | **6.57%** | 0.63% | 0.49% |
+| `ItemKNN` 1 day | 6.11% | 11.09% | 4.66% | 1.97% | **1.66%** |
+| Mix 5+15 | 11.66% | 32.79% | 5.41% | 3.83% | 0.35% |
+| **Mix 10+10** | **11.68%** | 36.97% | 4.16% | 4.85% | 0.22% |
+| Mix 15+5 | 10.99% | 38.98% | 2.67% | 5.57% | 0.12% |
+
+**Decision 1: yes.** `TorchALS` beats popular artists on first meetings by +0.88pp [+0.69, +1.04] (+15%). The lead is clear but modest.
+
+**Decision 2: yes.** All three mixes beat both lists. The model to beat is now **Mix 10+10**: 10 sampled artists, then `TorchALS` 7 days. It gains +2.50pp [+2.31, +2.67] on `TorchALS` (+27%) and +2.44pp [+2.28, +2.61] on sampled artists (+26%), with 98.3% intervals.
+
+**Stop rule: lifted.** The tie in step 3 came from two methods that mostly find different things: only 1.65% of loved discoveries were in both lists. The expectation was partly wrong: `TorchALS` also finds second chances (42% of its hits), and sampled artists found 39% of them, not half.
+
+**What the mix does and does not do**
+- **Its whole gain is in second chances.** On first meetings it is clearly worse than `TorchALS` (−2.41pp, −37%). It is not better at finding unheard artists.
+- **It does not pass the smaller-artist check itself:** 19.7% [17.7, 21.7] below sampled artists. Mix 15+5 is closest, at 7.8% [6.4, 9.3] below. A later model must do better overall than Mix 10+10 **and** about match sampled artists (6.04%) on smaller ones. No simple method does both.
+
+**Which sampled artists are loved (descriptive, all eligible users)**
+- Users had sampled 141 candidate artists on average. Only 0.15% of these became loved discoveries in the two-week window.
+- The rate falls quickly with time: for organic starts, from 3.41% under a day before the date to 0.10% after 30 days.
+- At the same age, organic starts became loved 1.4 to 3.0 times as often as feed starts (pooled).
+- **The list mainly catches recent exploration.** It finds 76% of second chances last started under 7 days before the date and 20% of older ones, yet older ones are 70% of all second chances.
+
+**Added after the run, from the saved file (exploratory):** Mix 10+10 and Mix 5+15 are tied for all artists (+0.02pp [−0.07, +0.11]). The logged rule picks 10+10, which is also better for smaller artists. 5+15 is better for first meetings.
+
+**The largest gap for the north star: first meetings with smaller artists.** They are 25% of all loved discoveries and 87% of smaller artists'. The best method finds 1.66% of them.
+
+**Limits:** same users as step 3, so this explains that result and does not confirm it. The rates are associations: users may have been on their way back to these artists anyway.
+
+**Next:** a better simple method for first meetings, starting with models fitted on artists instead of tracks. Then a ranking model that combines the sources.
