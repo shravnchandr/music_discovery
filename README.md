@@ -41,6 +41,7 @@ uv run python scripts/kaggle_run.py run notebooks/01_yambda_diagnostics.ipynb
 | `src/musicbehav/skip_models.py`, `provenance.py` | Skip penalties, candidate pools and provenance audits (E05–E06) |
 | `src/musicbehav/returns.py`, `metric_test.py` | E07 replication and within-user AUC test |
 | `src/musicbehav/discovery.py` | Loved discoveries, artist size and what a model could reach (E08) |
+| `src/musicbehav/fresh.py` | Fresh Yambda-5B users: the fixed validation/final split and their play histories (E08) |
 | `scripts/kaggle_run.py` | Uploads `src/musicbehav` as a fingerprinted private Kaggle dataset and executes notebooks remotely |
 | `notebooks/` | Numbered research notebooks with their Kaggle outputs |
 | `EXPERIMENTS.md` | Running log of hypotheses, protocols, results, and conclusions |

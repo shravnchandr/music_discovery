@@ -1134,3 +1134,37 @@ The formula assumes 1% Recall, one target per user, 80% power, and that 1.5% of 
 - "New" means new in the log, and the log undervalues artists people had no chance to hear.
 
 **Next:** the feasibility check, then simple baselines ranked on new artists only.
+
+## E08 Step 2 · Can Kaggle Score the Fresh Users? — **PRE-REGISTERED (Written Before Its Run)**
+
+**How it serves the north star:** a fair final test needs listeners nobody has tuned on. This checks that we can use enough of them, and fixes the rules every later model is judged by. It says nothing about how good a model is.
+
+### Fixed From Here On
+- **Fresh users** are Yambda-5B users who are not among the 500M users. IDs are shared between the files: three users checked by hand had the same events in both, and the 500M users appear to be every tenth ID. The run checks every ID.
+- **Two separate groups:** about 60% (540,000) for the **final test** and 40% (360,000) for **validation**. A hash of the user ID with a fixed seed decides (`fresh.is_final`), so it does not follow ID order or spacing, and a test pins it. Final-test users' plays are not used until the one final test.
+- **Models are fitted on the 500M users only.** Fresh users are scored from their own plays before the date. `ItemKNN` does this directly. `TorchALS` first solves each user's factors with the item factors held fixed (`TorchALS.fold_in`).
+- **"Smaller artist" is defined by the 500M users only**, with the step 1 rule (80% of plays in the previous 28 days). The rule and population are fixed, but the sizes are recalculated at each date, since artists grow and shrink. Every user scored at a date gets the same list of smaller artists.
+- **A recommendation list is 20 different new artists.** An artist is ranked by their best-scoring track, so one album cannot fill several places. "New" is as in step 1: no completed play by this user before the date. Main measure: artist-level Recall@20 on loved discoveries.
+- A model that cannot fill 20 places leaves them empty; the fallback is chosen openly with the baselines.
+
+By the planning formula, validation could find gains of about 12% for all artists and 17% for smaller ones. The final test could find about 10% and 14%.
+
+### The Check (Notebook 17)
+It uses the validation date and no plays from that date on, so it computes no outcomes. It finds every user in both files, fits `ItemKNN` and `TorchALS` on the 500M users with the E04b settings (half-lives of 1 and 7 days), then reads and scores fresh validation users in 20 evenly spaced slices out of 200.
+
+Before downloading anything, it rehearses scoring on made-up data of the same size, because this code had only run on a CPU. It stops if the GPU and CPU lists differ.
+
+**Go if all of these hold:**
+1. All 500M users are in the 5B file with the same number of rows, and 20 randomly picked users have identical records.
+2. The final-test group has at least 530,112 users.
+3. The projected final test takes at most **9 hours** in one session, including downloads and both fits. The projection uses the slowest slice.
+4. Peak memory is at most 24 GB RAM and 14 GB on the GPU.
+5. Every list holds only new, different artists.
+6. `TorchALS` lists for up to 500 fresh users agree at least 99% with the exact solution.
+
+**If it fails:**
+- *1:* stop. Fresh users cannot be separated safely by ID.
+- *2 to 4:* work out how many users fit, then apply step 1's definition order again with that number.
+- *5 or 6:* a bug or too few solver steps. Fix it, log it and rerun.
+
+*The time, memory and 99% limits are judgement calls fixed here in advance.* Later models, such as a ranking model with audio, need their own timing.
