@@ -1103,3 +1103,34 @@ The formula assumes 1% Recall, one target per user, 80% power, and that 1.5% of 
 - **The log undervalues smaller artists.** It shows only what people had a chance to hear, and an organic play may follow an earlier feed play.
 - **No listening test is possible on Yambda.** Tracks have no names or playable audio. That would need another dataset with open audio, and is not part of this plan.
 - One platform. These counts describe Yandex Music's active users.
+
+### E08 Step 1 Results (`notebooks/16_e08_loved_discovery_counts.ipynb`) — **LOVED DISCOVERIES ARE COMMON ENOUGH; AUDIO IS A FEATURE, NOT A STEP**
+
+**Run:** code `f3abb5fd5bf1`, no errors, final date not read. About 464,000 modelled tracks at the validation date, in line with notebook 12's 473,639 a week later.
+
+| | Training | Validation |
+|---|---|---|
+| Eligible users | 69,456 | 74,719 |
+| New-artist discoveries | 401,204 | 423,638 |
+| Loved (2+ later days) | 70,675 (17.6%) | 79,310 (18.7%) |
+| Users with one | 20,447 | 22,184 |
+| Loved, smaller artists | 20,250 | 23,240 |
+| Users with one | 9,913 | 10,658 |
+
+**Decision 1: the starting definition passes.** Loved = 2+ later days; smaller = outside the artists holding 80% of plays (under 723 listeners at the validation date). The final test needs about **530,000** fresh users for all artists and 276,000 for smaller ones, within the 900,000 limit. That is more than 300,000, so by the logged rule the larger test is kept and **Kaggle must be shown to handle it before any model is built**.
+
+**Decision 2: audio is a ranking feature only.** Audio was the only way to reach the artist for **7.3%** of smaller artists' loved discoveries (6.9% at the training date), under the 10% bar. For all artists it is 2.2%.
+
+**What else the counts show (validation; the training date agrees)**
+- **The five-listener limit hardly hides loved artists.** 97.0% of loved discoveries, and 89.6% of smaller artists', were of artists with at least one modelled track. The work is mainly in ranking.
+- **The exception is the very smallest artists.** Where the artist had under 5 recent listeners, only about 13% were reachable without audio, and about 59% through audio alone. They are 10% of smaller artists' loved discoveries.
+- **Smaller artists hold 20% of plays but 29% of loved discoveries.**
+- **Within the same user, discoveries of smaller artists are loved slightly less often:** 20.4% against 23.4%, a gap of −2.97pp [−3.40, −2.55]. It is similar without feed plays (−2.96pp) and with 90+ days of history (−2.88pp).
+- **The feed had played the artist first** in 35.7% of loved discoveries, against 16.5% of all discoveries. This is an association: going back to an artist after a feed play is already a sign of interest.
+
+**Limits**
+- **"Smaller" is a broad group.** It covers 99% of artists, yet 61% of its loved discoveries are of artists with 100–722 listeners in this sample. A model could pass the smaller-artist rule by helping only those. *Added after seeing these counts:* later results will also report artists with under 100 listeners (8,951 loved discoveries, 11% of all), without a verdict.
+- **Validation on these users is weak.** By the planning formula it can find gains of about 23% for all artists and 33% for smaller ones. Fresh users not needed for the final test could be used for validation instead, if kept separate.
+- "New" means new in the log, and the log undervalues artists people had no chance to hear.
+
+**Next:** the feasibility check, then simple baselines ranked on new artists only.

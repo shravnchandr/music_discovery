@@ -14,7 +14,7 @@ Behavioral modeling of music listening on the **Yambda** streaming logs (Yandex 
 - **Skipped tracks are more likely to be completed later than matched tracks the user has never heard.** Unheard tracks similar to them are slightly more likely to be discovered than others the model ranks equally (E07 Q2). That may be why the penalties did not help, but we cannot say the skip is the reason: the skipped tracks had already reached the user, and skips may simply point to longer-term taste.
 - **Open:** whether that small advantage holds near the top of the list, and whether it has anything to do with the skip itself.
 
-**Next (E08):** a discovery model judged on *loved discoveries*: new artists a listener comes back to by choice. It must not win at smaller artists' expense. Step 1 counts how many there are before any model is built.
+**Next (E08):** a discovery model judged on *loved discoveries*: new artists a listener comes back to by choice. It must not win at smaller artists' expense. Step 1 found about 79,000 of them in two weeks of listening, 29% by smaller artists, and nearly all of them reachable by today's models. No model has been compared on this yet.
 
 These are associations in one platform's log. The project does **not** separate the reasons for a skip (taste, context, satiation or browsing).
 
