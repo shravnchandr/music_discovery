@@ -95,6 +95,8 @@ class Profiles:
     plays: sp.csr_matrix  # completed plays per track
     recent: dict[float, sp.csr_matrix]  # the same by half-life: each play counts half as much every that many days
     known: sp.csr_matrix  # 1 for artists with a completed play, whether or not that track is modelled
+    artist_plays: sp.csr_matrix  # completed plays per artist, over all their tracks
+    artist_recent: dict[float, sp.csr_matrix]  # the same by half-life
 
 
 def read_profiles(
@@ -135,18 +137,21 @@ def read_profiles(
         .sort("uid", "item_id")
     )
     ids = users.to_numpy()
-    row = np.searchsorted(ids, pairs["uid"].to_numpy())
+    weights = ["plays", *(f"w{h}" for h in half_lives)]
+    by_artist = pairs.drop_nulls("artist_id").group_by("uid", "artist_id").agg(pl.col(weights).sum()).sort("uid", "artist_id")
 
     def place(values: np.ndarray, into: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         at = np.minimum(np.searchsorted(into, values), into.size - 1)
         return at, into[at] == values
 
-    def matrix(data: np.ndarray, at: np.ndarray, ok: np.ndarray, width: int) -> sp.csr_matrix:
-        return sp.csr_matrix((data[ok].astype(np.float32), (row[ok], at[ok])), shape=(ids.size, width))
+    def matrices(rows: pl.DataFrame, key: str, into: np.ndarray) -> list[sp.csr_matrix]:
+        row = np.searchsorted(ids, rows["uid"].to_numpy())
+        at, ok = place(rows[key].to_numpy(), into)
+        shape = (ids.size, into.size)
+        return [sp.csr_matrix((rows[w].to_numpy()[ok].astype(np.float32), (row[ok], at[ok])), shape=shape) for w in weights]
 
-    at, ok = place(pairs["item_id"].to_numpy(), items)
-    a_at, a_ok = place(pairs["artist_id"].fill_null(0).to_numpy(), artists)
-    known = matrix(np.ones(pairs.height), a_at, a_ok & pairs["artist_id"].is_not_null().to_numpy(), artists.size)
+    plays, *recent = matrices(pairs, "item_id", items)
+    artist_plays, *artist_recent = matrices(by_artist, "artist_id", artists)
+    known = artist_plays.copy()
     known.data[:] = 1.0
-    recent = {h: matrix(pairs[f"w{h}"].to_numpy(), at, ok, items.size) for h in half_lives}
-    return Profiles(ids, matrix(pairs["plays"].to_numpy(), at, ok, items.size), recent, known)
+    return Profiles(ids, plays, dict(zip(half_lives, recent)), known, artist_plays, dict(zip(half_lives, artist_recent)))

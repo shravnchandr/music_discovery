@@ -97,3 +97,13 @@ def listed(lists: np.ndarray, rows: np.ndarray, cols: np.ndarray, n_artists: int
     """For each target (`rows`, `cols`), whether that artist is in that user's list."""
     places = (np.arange(len(lists))[:, None] * n_artists + lists)[lists >= 0]
     return np.isin(np.asarray(rows, dtype=np.int64) * n_artists + cols, places)
+
+
+def rank_in(lists: np.ndarray, rows: np.ndarray, cols: np.ndarray, n_artists: int) -> np.ndarray:
+    """Each target's place in that user's list, counted from 0, or -1 if it is not there."""
+    keys = (np.arange(len(lists))[:, None] * n_artists + lists).ravel()
+    keys[lists.ravel() < 0] = -1
+    order = np.argsort(keys)
+    want = np.asarray(rows, dtype=np.int64) * n_artists + cols
+    at = np.minimum(np.searchsorted(keys, want, sorter=order), keys.size - 1)
+    return np.where(keys[order[at]] == want, order[at] % lists.shape[1], -1)

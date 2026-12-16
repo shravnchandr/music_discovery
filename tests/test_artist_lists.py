@@ -83,5 +83,6 @@ def test_found_marks_only_own_targets():
     assert al.found(lists, np.array([0, 0, 1]), np.array([1, 4, 2]), 5).tolist() == [[False, True, False], [False, True, False]]
     assert al.listed(lists, np.array([0, 0, 1, 0]), np.array([1, 4, 2, 0]), 5).tolist() == [True, False, True, False]
     assert not al.listed(np.array([[0, 1], [-1, 2]]), np.array([0]), np.array([4]), 5).any()
+    assert al.rank_in(lists, np.array([0, 0, 1, 0, 1]), np.array([1, 4, 2, 0, 4]), 5).tolist() == [1, -1, 1, -1, -1]
     # An empty place in row 1 must not match the last artist of row 0
     assert not al.found(np.array([[0, 1], [-1, 2]]), np.array([0]), np.array([4]), 5).any()

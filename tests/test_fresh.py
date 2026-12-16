@@ -74,6 +74,10 @@ def test_profiles_match_plain_loops_and_ignore_later_plays(world):
         for h in (1.0, 7.0):
             assert np.allclose(p.recent[h][r].toarray()[0], [recent.get((h, u, i), 0) for i in items], rtol=1e-5, atol=0)
         assert p.known[r].toarray()[0].astype(bool).tolist() == [(u, a) in known for a in artists]
+        own = {k[1]: n for k, n in done.items() if k[0] == u}
+        assert np.allclose(p.artist_plays[r].toarray()[0], [sum(n for i, n in own.items() if artist.get(i) == a) for a in artists])
+        want = [sum(recent[7.0, u, i] for i in own if artist.get(i) == a) for a in artists]
+        assert np.allclose(p.artist_recent[7.0][r].toarray()[0], want, rtol=1e-5, atol=0)
     q = fresh.read_profiles(ev.filter(pl.col("timestamp") < T0).lazy(), uids, T0, items, artists, amap, half_lives=(1.0, 7.0))
     assert (p.plays != q.plays).nnz == 0 and (p.recent[1.0] != q.recent[1.0]).nnz == 0 and np.array_equal(p.uids, q.uids)
 
