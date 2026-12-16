@@ -962,7 +962,9 @@ The practical question, whether these are better or worse candidates at the same
 
 ### E07 Q2 Results (`notebooks/14_e07_q2_outcomes_locked.ipynb`) — **ALL FOUR VERDICTS: BETTER**
 
-**Checks:** gate passed (all 18 files match the locked hashes and fingerprints). 100% of 2a tracks were skipped by their user in the week before T0, at both dates and for both sources. Track and user counts equal the locked ones.
+**Checks:** the original check **failed**: 17 of 18 fingerprints differed from notebook 12's, for a likely but unconfirmed reason. These results use notebook 13's saved matches, locked before any outcome under the logged fallback. Against that lock the gate passed (all 18 files match the locked hashes and fingerprints). 100% of 2a tracks were skipped by their user in the week before T0, at both dates and for both sources. Track and user counts equal the locked ones.
+
+**What the outcome means:** no track in these comparisons had been completed before T0, and all 2b tracks and all controls were unheard. For those it is a *first* organic completion, so a discovery, not a return. Only 2a tracks had been heard before.
 
 **Main results** (organic completion within 30 days; tracks with a score above zero; caliper 0.2 SD):
 
@@ -977,7 +979,7 @@ The practical question, whether these are better or worse candidates at the same
 | **2b** | Organic | **Primary** | 0.771% | 0.475% | **1.623 [1.543, 1.709]** | +0.296pp [+0.262, +0.331] | 45% | **Better** |
 | 2b | Organic | Earlier | 0.695% | 0.420% | 1.654 [1.553, 1.754] | +0.275pp [+0.239, +0.311] | 45% | Better |
 
-**No verdict (primary T0):**
+**No verdict (primary T0 unless stated):**
 
 | Analysis | Skips | Version | Tracks | Controls | Ratio [95% CI] | Coverage |
 |---|---|---|---|---|---|---|
@@ -991,24 +993,38 @@ The practical question, whether these are better or worse candidates at the same
 | 2b | Organic | Sensitivity | 0.898% | 0.414% | 2.168 [2.050, 2.292] | 41% |
 | Second 2b | Recommended | Primary (failed balance) | 0.431% | 0.373% | 1.156 [1.056, 1.260] | 20% |
 | Second 2b | Organic | Primary (failed balance) | 0.658% | 0.575% | 1.145 [1.009, 1.293] | 10% |
+| Second 2b | Recommended | Earlier T0 (failed balance) | 0.413% | 0.330% | 1.251 [1.125, 1.391] | 21% |
+| Second 2b | Organic | Earlier T0 (failed balance) | 0.637% | 0.479% | 1.330 [1.166, 1.517] | 9% |
 | Second 2b | Recommended | Sensitivity | 0.315% | 0.376% | 0.837 [0.777, 0.900] | 47% |
 | Second 2b | Organic | Sensitivity | 0.440% | 0.535% | 0.823 [0.755, 0.897] | 27% |
 
-- **Zero-score tracks point the same way** as the verdicts, at both dates. Their ratios are large because almost none of their controls are returned to (0.03–0.06%), so the gaps are the better guide.
+- **Zero-score tracks point the same way** as the verdicts, at both dates. Their ratios are large because almost none of their controls are completed (0.03–0.06%), so the gaps are the better guide.
 - **Expectations:** 2b was expected to be "practically the same". **That was wrong.** There was no prediction for 2a.
-- **Size:** 2a is large. 2b is clear but small in absolute terms: about 1 extra return per 1,000 neighbours for recommended skips and 3 per 1,000 for organic ones.
-- **Second 2b comparison:** its two versions point in opposite directions, so whether being near a *skip* differs from being near a *completed play* stays open. No verdict, as logged.
+- **Size of 2a:** large, but only the direction is stable. The recommended ratio is 2.97 at one date and 4.13 at the other, and the intervals do not overlap (nor do the organic ones). "3 times" is not a general figure.
+- **Size of 2b:** clear but small in absolute terms: about 1 extra discovery per 1,000 neighbours for recommended skips and 3 per 1,000 for organic ones.
+- **Second 2b comparison:** its two versions point in opposite directions, so whether being near a *skip* differs from being near a *completed play* stays open. No verdict, as logged. Notebook 14's note that both versions lean "towards worse" describes the bias expected beforehand, not these results.
 
 **Reading (the "Better + Better" row logged before any outcome):** tracks near skips are better candidates than others at the same rank. That could explain why pushing them down hurts, whether or not the skip is the reason. Both sources agree, so by the registered rule the proposed explanation now has support. It does **not** show that skips are weak positives.
 
 **Limits**
+- **2b may not hold where the penalty matters.** It averages up to 50 random neighbours per user and source, at any rank, while Recall@20 depends only on the top of the list. Nothing here shows the advantage exists there.
+- **A simpler rival explanation for 2b:** the ranking uses a 1-day half-life, so it largely forgets older listening. Skipped tracks may just point to the user's longer-term taste, with the skip itself adding nothing.
 - **2a compares heard with never heard.** A skipped track has reached this user through a feed, search or playlist, and the controls have not. That exposure, or whatever led to it, may account for much of the gap. For organic skips the user or their own library probably chose the track.
 - **2b's controls exclude neighbours of every skip that week**, so they may also be further from everything the user was playing. The second comparison was meant to separate this and could not.
 - The recommender may have gone on serving some of these tracks, and it uses information we cannot match on. These are associations at equal model rank, not effects of skipping.
 - The main 2b result for organic skips covers 45% of the sampled neighbours.
 
 ### E07 Q1, Q2 and the Penalty Results Together (Replaces "E07 So Far")
-- **Order of return:** completed tracks are returned to more than skipped ones at the same familiarity (Q1), and skipped ones more than matched never-heard ones (2a). The two rates are measured differently, so only the direction is comparable.
-- **Discovery (E06a):** penalties push down tracks near skips, which are better candidates than others at the same rank (2b). This fits the small losses seen, but was not tested directly as their cause.
+- **Order:** completed tracks are returned to more than skipped ones at the same familiarity (Q1), and skipped ones are completed later more often than matched never-heard ones (2a). The two rates are measured differently, so only the direction is comparable.
+- **Discovery (E06a):** penalties push down tracks near skips, which are better candidates than others at the same rank (2b). This is a possible reason for the small losses seen, not a tested one, and it has not been shown near the top of the list.
 - **Ordering played tracks (metric test):** the penalty did not help there either. 2b does not explain that result, because both groups in that test had been played.
-- **What this supports:** not subtracting score from tracks near recent skips when choosing what to recommend next. Whether to *add* score was not tested.
+- **What can be said now:** penalising tracks near recent skips did not help. Those tracks are slightly more likely to be discovered than others the model ranks equally, which may be why. We cannot say the skip is the reason. The advice not to penalise rests mainly on the E06a test; Q2 offers a possible reason. Whether to *add* score was not tested.
+
+### E07 Q2 Rank Split — **EXPLORATORY** (Pinned Before Its Code or Run; Chosen After Seeing Q2's Results)
+**Question:** does 2b's advantage hold near the top of the list, where a penalty can change Recall?
+- **Data:** the locked 2b matches, both sources and both dates, 0.2 SD, tracks with a score above zero. Nothing is re-matched.
+- **Rank:** the matching rank (by raw `ItemKNN` score among the user's never-completed modelled tracks), recomputed with the same code because the files do not store it. Bins use the rank of the 2b track, not its controls: **1–100, 101–1,000, deeper than 1,000**.
+- **Check on the recomputed ranks:** every stored distance must be at least the recomputed rank gap in SD units, within rounding, for at least 99.9% of matched pairs. Otherwise stop. Last-digit differences can move a few ranks.
+- **Estimate:** as in Q2 (controls → tracks → users, 2,000 user resamples, seed 0), over users with a matched track in the bin.
+- **Reading, primary T0, rank 1–100:** CI entirely above 1 → the advantage is present near the top, so Q2 remains a possible reason for the penalty result. CI including 1 and entirely below 1.10 → it largely disappears, and Q2 does not explain the penalty result. CI entirely below 1 → it reverses, same conclusion. Anything else → too uncertain to say. If the two sources or dates differ, say so and conclude nothing general.
+- **Limits:** no verdict on Q2 changes. The bins are not the final ranking: E06a also applied D2 offsets, and rank 100 is still far from the top 20. Bins hold different users, so differences between bins are descriptive.
