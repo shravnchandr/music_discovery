@@ -929,3 +929,32 @@ The practical question, whether these are better or worse candidates at the same
 - **Locked caliper:** stored matches include controls out to 0.3 SD, but 2a and 2b are locked at 0.2. Fingerprints would still agree if the outcome code forgot to filter. A test covers this, and the notebook must reproduce notebook 12's track, user and matched counts at the locked caliper before computing outcomes.
 - **Outcome window:** organic plays completed (50% or more) from T0 up to, but not including, T0 + 30 days.
 - **Bootstrap:** resample users 2,000 times (seed 0). In each resample, recompute both mean rates over users, then take their ratio and gap; the 95% CI is the 2.5th to 97.5th percentile. Users with no returns stay in. If a resample has a control rate of zero, the ratio interval is undefined and the verdict is "inconclusive". If returns are rare, "inconclusive" is a real possibility.
+
+### E07 Q2 Notebook 13: Gate Failed, Matches Re-Locked (No Outcome Computed)
+**Result (`notebooks/13_e07_q2_outcomes.ipynb`, code as committed in `5db1361`):** 17 of the 18 fingerprints differed from notebook 12's, so the notebook stopped before loading any outcome and saved its matches.
+
+- **What agreed:** all 18 sets have the same row, track and user counts and matched shares as notebook 12, and identical balance at printed precision (three decimals). All verdicts on balance are unchanged.
+- **Likely cause:** the one logged in advance: last-digit differences in the profile (order of additions, or a different processor) swapping near-tied ranks. This was not confirmed, and since notebook 12's matches were not saved, how many controls changed is unknown.
+- **Fallback followed as logged:** notebook 13 was itself a re-run of the matching with the same code and calipers, its matches are saved, and the balance agrees. **These files are now the lock and replace notebook 12's fingerprints.** Calipers, limits and reading rules are unchanged. The check was not loosened and the matching will not be re-run again.
+- **Where the files are:** the output of the Kaggle run of notebook 13, with a local copy in `build/e07_q2_matches/` (not committed). Notebook 14 must find the SHA-256 and fingerprint below for all 18 files before loading outcomes. It uses the outcome code and rules already logged.
+
+| Set | Fingerprint | SHA-256 of the file |
+|---|---|---|
+| primary, 2a, recommended | `f3f9501c333632d7` | `c5b6cf4aacac73a82ab5d7e61304580537cbe8d5b55aea5f8b23908ff757aa73` |
+| primary, 2b, recommended | `0baafec849358b59` | `297f343ad4034ca240856e6b290203fdbd08a60e00c7469f5c48016f490a192e` |
+| primary, 2b vs completed neighbours, recommended | `713315f52de0f166` | `273d64f6c4df0f472cd653ac14d362470a9303dfb5ef7c4e05e0530769836dae` |
+| primary, 2a, organic | `abc1108e642a9c95` | `d59e7c7797b8a1f8ffbb118257e5caaf663c93581b03d1414b25a097534f26a0` |
+| primary, 2b, organic | `bb6c35a3368d2316` | `5546ce45b8b5e5db3b830e2e21a29178ca9962d8784557b3f33226f3fbc58127` |
+| primary, 2b vs completed neighbours, organic | `215d5469f5063fbb` | `52b26a8c3604aa1e8aa3bef56feffac613105504e647c583fa09586a457e7c47` |
+| sensitivity, 2a, recommended | `d6f560a9c087a717` | `b593879457aabdfa51668ba4aada6dcaf3cfaa0eab70afab1a57df940e766006` |
+| sensitivity, 2b, recommended | `6cfbe6564fbb730d` | `34d912bbbe2d28b886a7ca1c712c3272fb10bd4a6a0dfbc17faea7c000ec8e84` |
+| sensitivity, 2b vs completed neighbours, recommended | `1060ae5a14a8bbc1` | `08523c3c8adec99b19b10ed82e749a9e6784146edb2ff9928df844aec30ca401` |
+| sensitivity, 2a, organic | `5089071f5396aedc` | `cac8dbc267e444442b9960852de8fb9a22f26de4e73297559045da664ed44e76` |
+| sensitivity, 2b, organic | `7280792932e3c25d` | `27e87bb8e328df7ee08b3162bc705186dbf7a52786e48339975d72b707df6dbd` |
+| sensitivity, 2b vs completed neighbours, organic | `bb50aea9675b623b` | `d4dd679930b8e4a8883ae6b04259cc1fab0f890404f371080797bf285f29d794` |
+| earlier, 2a, recommended | `3dc45606b22e7177` | `df7b54909904c6cafc1165bf0b1a667c8a0324bf40fdf63d3e14a42a13f1b2a5` |
+| earlier, 2b, recommended | `ccd157b7569169d2` | `7fc691de3c2ba82d64be0021bb7ebddd30cd9bca22003464bc0b8b579d512c49` |
+| earlier, 2b vs completed neighbours, recommended | `ad27320f95b8de33` | `d839c24fa1ff16f2bde704d5550926610f2298031d203c1e73fdef40ebc6b1af` |
+| earlier, 2a, organic | `5269be07450bf6ec` | `e52fc4582cc2238a9f2b0b36bf4ea35d5dffdfd6e5ef77a0004dcc7b39e65bb1` |
+| earlier, 2b, organic | `e6ac8963bd1bb8e5` | `13f9f24c22982f07f33e1ea82f8e69e2c9fe76523e20fef9755972d8ab25baeb` |
+| earlier, 2b vs completed neighbours, organic | `b50260dfa02c5800` | `b060afdf9c61bf0d674c6fdeb15a9fb830495770b63e33ca1e416d327e1b94ae` |
