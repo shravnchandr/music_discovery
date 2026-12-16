@@ -12,7 +12,7 @@ Behavioral modeling of music listening on the **Yambda** streaming logs (Yandex 
 - **Skipped tracks are returned to less often** than completed ones at the same familiarity. This held in about 71,000 new users (E07 Q1).
 - **The tested skip penalties did not improve recommendations.** They slightly lowered discovery Recall (E06a), and penalising tracks similar to recent skips did not help order tracks the recommender had already picked (E07 metric test).
 - **Skipped tracks are more likely to be completed later than matched tracks the user has never heard.** Unheard tracks similar to them are slightly more likely to be discovered than others the model ranks equally (E07 Q2). That may be why the penalties did not help, but we cannot say the skip is the reason: the skipped tracks had already reached the user, and skips may simply point to longer-term taste.
-- **Open:** whether that small advantage holds near the top of the list, and whether it has anything to do with the skip itself.
+- **Unresolved:** whether that small advantage holds near the top of the list. It is clear below rank 100, but at ranks 1–100 only 26–36% of tracks could be matched and the two kinds of skip gave different readings. Whether it has anything to do with the skip itself is also open.
 
 **Next (E08):** a discovery model judged on *loved discoveries*: new artists a listener comes back to by choice. It must not win at smaller artists' expense. Step 1 found about 79,000 of them in two weeks of listening, 29% by smaller artists, and nearly all of them reachable by today's models. No model has been compared on this yet.
 

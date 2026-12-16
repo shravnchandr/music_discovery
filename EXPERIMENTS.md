@@ -1040,6 +1040,39 @@ The practical question, whether these are better or worse candidates at the same
   - If gaps in that direction could plausibly account for the advantage, the result is called **uncertain**, even if the CI is entirely above 1.
 - **Which run to read:** both launches share a name on Kaggle. The right one says "This is the second launch" and prints lines starting with `BALANCE`.
 
+### E07 Q2 Rank Split Results (`notebooks/15_e07_q2_rank_split.ipynb`) — **EXPLORATORY: NO GENERAL CONCLUSION NEAR THE TOP OF THE LIST**
+
+**Checks:** this is the second launch. All 18 match files pass the gate (notebook 13's matches, locked after the original fingerprint check failed). 100% of matched pairs pass the rank check for both sources and dates, every stored distance is reproduced, and no ranks are lost.
+
+**Balance at ranks 1–100:** too few tracks are matched, but the matches are within the limits, so these results cover **matched tracks only**. The other two bins pass everywhere (81–99.5% matched).
+
+| Skips | T0 | Matched | SMD rank | Controls deeper by | SMD listeners | Tracks' extra listeners |
+|---|---|---|---|---|---|---|
+| Recommended | Primary | 35.5% | −0.041 | 7.5% | +0.012 | 2.7% |
+| Recommended | Earlier | 34.6% | −0.042 | 7.6% | +0.013 | 2.9% |
+| Organic | Primary | 26.3% | −0.050 | 9.8% | +0.011 | 2.7% |
+| Organic | Earlier | 26.3% | −0.051 | 10.0% | +0.012 | 2.9% |
+
+**Ratio of discovery rates, 2b tracks to controls [95% CI]:**
+
+| Skips | T0 | Ranks 1–100 | 101–1,000 | Deeper |
+|---|---|---|---|---|
+| Recommended | **Primary** | **0.979 [0.805, 1.180]** | 1.413 [1.310, 1.525] | 1.360 [1.273, 1.448] |
+| Recommended | Earlier | 1.017 [0.812, 1.262] | 1.267 [1.162, 1.377] | 1.406 [1.308, 1.512] |
+| Organic | **Primary** | **1.249 [1.079, 1.438]** | 1.660 [1.541, 1.786] | 1.693 [1.572, 1.815] |
+| Organic | Earlier | 1.299 [1.105, 1.551] | 1.544 [1.415, 1.685] | 2.007 [1.842, 2.169] |
+
+**Reading by the logged rules, ranks 1–100, primary T0:**
+- **Recommended skips: too uncertain to say.** The point estimate is about 1, but the interval reaches 1.18, so an advantage as large as 10% is not ruled out. This is not evidence that the advantage disappears.
+- **Organic skips: an advantage among matched tracks, with a thin margin.** Both gaps favour the 2b tracks. A rough estimate made after seeing the results: discovery among controls falls from 2.13% at ranks 1–100 to 0.81% at 101–1,000, which suggests controls 9.8% deeper would lose about 4–5% of their rate. Adding the listener gap, the two might account for 5–8% of the 25%, not most of it. They would bring the lower end of the interval (1.079) close to 1.
+- **The two sources give different readings, so nothing general is concluded.** The dates agree within each source. Whether the sources truly differ was not tested.
+
+**Limits**
+- About two thirds to three quarters of the tracks at ranks 1–100 have no match, and those are the ones nearest the top: the median rank is about 62 for matched tracks and 34 for unmatched ones. Only 7–11% of tracks at ranks 1–20 are matched. **This says almost nothing about the top 20**, where Recall@20 is decided.
+- The ranks leave out E06a's D2 offsets, and bins hold different users.
+
+**Conclusion:** the 2b advantage is clear below rank 100 for both sources and dates. Near the top it is unresolved. Q2 therefore remains a *possible* reason why the penalties did not help, and is neither confirmed nor ruled out. No Q2 verdict changes, and the advice not to penalise still rests on the E06a test. This closes E07; Q3 and Q4 stay parked.
+
 ---
 
 ## E08 · Loved Discoveries — **PRE-REGISTERED (Step 1; Written Before Its Run)**
