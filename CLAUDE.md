@@ -5,6 +5,12 @@ and recovery work in repeat listening. Python 3.12 with `uv`; package in `src/mu
 notebooks in `notebooks/`, every result in `EXPERIMENTS.md`. This project is separate from
 `~/Projects/music_recsys`; don't modify that one.
 
+## North star
+
+**Listeners finding music they love, and smaller artists being heard.** Every new experiment should serve this; say
+how in its `EXPERIMENTS.md` entry. A model wins only if it improves loved discoveries without lowering those from
+smaller artists (definitions in E08).
+
 ## Ground rules
 
 - **Verify the behavioral phenomenon before building an architecture.**

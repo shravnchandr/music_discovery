@@ -1039,3 +1039,67 @@ The practical question, whether these are better or worse candidates at the same
   - The gaps favour the 2b tracks when the rank difference (track minus control) is negative, so the controls sit deeper, or when the listener difference is positive.
   - If gaps in that direction could plausibly account for the advantage, the result is called **uncertain**, even if the CI is entirely above 1.
 - **Which run to read:** both launches share a name on Kaggle. The right one says "This is the second launch" and prints lines starting with `BALANCE`.
+
+---
+
+## E08 · Loved Discoveries — **PRE-REGISTERED (Step 1; Written Before Its Run)**
+
+**North star: listeners finding music they love, and smaller artists being heard.** New work has to serve this. E07 closes with notebook 15; its Q3 and Q4 are parked.
+
+### What Counts
+- **Loved discovery (main goal):** a user's first *organic* completion of a new artist, followed by organic completions of that artist on **at least 2 later days** within 30 days. Any of the artist's tracks counts.
+  - *New artist:* no completed play by this user before the date. Artists the user had only skipped still count as new, so skips can be tested later. "New" means new in the log.
+  - *Later days:* 24-hour bins counted from the discovery (bins 1–29), because Yambda's clock has an undisclosed origin.
+  - *Why artist level:* the goal is finding artists. Returning to the same *track* is reported as a stricter secondary measure.
+- **Smaller artist:** outside the most-heard artists that together hold **80% of completed plays** in the 28 days before the date. Size is the number of distinct listeners in this sample. It is relative, not a measure of real-world fame.
+- **Later winning rule:** a model wins only if it improves loved discoveries without lowering those from smaller artists. If several qualify, the one that does most for smaller artists is chosen.
+
+### Dates
+Outcomes need 14 days of discoveries plus 30 days of follow-up, so dates sit 44 days apart and one date's outcomes end where the next begins.
+
+| Date | Seconds | Use |
+|---|---|---|
+| Training | 14,595,200 | Labels for a ranking model |
+| Validation | 18,396,800 | Choosing between models |
+| Final | 22,198,400 | **Not read in step 1** |
+
+E04–E07 already used the last part of this log for these users, so the final test also needs fresh users from Yambda-5B. The two use the same user ID range, so the 500M users are probably included; they must be left out.
+
+### Step 1: Count First (Notebook 16, No Models)
+Yambda-500M, all users with at least 30 days of history. It reports:
+1. Loved discoveries and users with at least one, at 1, 2 and 3+ later days, by artist and by track.
+2. Whether the artist could have been recommended, judged by their best track: modelled (5+ users completed it), audio only, no audio, or not in the log yet. The same for the track the discovery started with. "In the log" means any listen event before the date, including a 0% play, since that shows the track existed.
+3. Whether tracks below the five-listener limit belong to smaller artists or are deep cuts by bigger ones, and how many have audio embeddings.
+4. How many artists the feed had already played to the user.
+5. How often discoveries of smaller and larger artists become loved (descriptive).
+
+**Decision 1, the definition.** Validation date, artist level. The final test should be able to find a Recall gain of **10%** for all artists and **20%** for smaller ones. By the planning formula that takes about **117,600** and **29,400** fresh users *with a target*. Dividing by the share of users who have one gives the number of fresh users to score. A definition passes if that is at most **900,000**, about all that Yambda-5B can offer (13,100 and 3,300 users with a target in the 500M data). If the starting definition fails, use the first of these that passes:
+1. 2+ later days, 80% rule (the starting definition)
+2. 2+ later days, 50% rule (a wider group of "smaller" artists)
+3. 1+ later day, 80% rule
+4. 1+ later day, 50% rule
+
+If none passes, smaller artists are reported without a verdict.
+
+**The definition is not loosened to save compute.** If it passes but needs more than 300,000 fresh users, the larger test is kept. Before any model is built, a separate check must show that Kaggle can score that many. If it cannot, the order above is applied again with the number it can. Scoring fresh users does not mean training on them: models are fitted on the 500M data and applied to each new user's history. Yambda-5B is sorted by user and can be read in slices (about 33 GB of needed columns), so this looks feasible but is untested.
+
+The formula assumes 1% Recall, one target per user, 80% power, and that 1.5% of users change between models. It is for planning only, and smaller artists may well have lower Recall.
+
+**Decision 2, audio.** If for at least **10%** of smaller artists' loved discoveries the *artist* is audio only, sound-based retrieval is built first. That means none of the artist's tracks is modelled, but at least one logged before the date has an embedding. An artist with any modelled track can already be recommended, whichever track the user started with. Otherwise audio is only a ranking feature.
+
+*The 10%, 20% and 80/50% cutoffs are judgement calls fixed here in advance.*
+
+**What to expect:** the five-listener limit leaves out about 81% of tracks, but only about 13% of past never-completed discoveries (notebook 06), and lowering it to one listener recovers under 4 points. The obstacle may therefore be small overall. Whether it is larger for smaller artists is what step 1 finds out.
+
+### Carried Into Later Steps
+- **Candidates are new artists only, for every model.** In E06a, hiding already-heard tracks raised new-artist Recall@20 from 0.0117 to 0.0141, as high as `TorchALS` (0.0139). Without this rule, a model can look better at discovery just by having more free slots.
+- **Audio candidates come from tracks logged before the date.** The embeddings file also contains tracks with no plays by then; using those would leak the future.
+- **Audio search starts from several of a user's tracks or clusters**, not one average, and is compared with `ItemKNN` and `TorchALS`.
+- **A simple "boost smaller artists" baseline** must be beaten, so a gain cannot come from shifting scores alone.
+- **Two skip shuffles:** shuffling skip details within a user tests what *kind* of skip matters; shuffling which tracks were skipped tests whether the skip matters at all.
+- **Validation is weaker than the final test.** With about a ninth as many users as the largest possible final test, it can only detect gains about three times as large.
+
+### Limits
+- **The log undervalues smaller artists.** It shows only what people had a chance to hear, and an organic play may follow an earlier feed play.
+- **No listening test is possible on Yambda.** Tracks have no names or playable audio. That would need another dataset with open audio, and is not part of this plan.
+- One platform. These counts describe Yandex Music's active users.

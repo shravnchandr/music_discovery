@@ -1,5 +1,7 @@
 # music_research
 
+> **North star:** listeners finding music they love, and smaller artists being heard.
+
 Behavioral modeling of music listening on the **Yambda** streaming logs (Yandex Music). It asks two questions:
 
 1. **What does a skip mean?** How skips relate to later listening, by familiarity, source (recommended or organic) and how much of the track was played, and whether that helps a recommender.
@@ -11,6 +13,8 @@ Behavioral modeling of music listening on the **Yambda** streaming logs (Yandex 
 - **The tested skip penalties did not improve recommendations.** They slightly lowered discovery Recall (E06a), and penalising tracks similar to recent skips did not help order tracks the recommender had already picked (E07 metric test).
 - **Skipped tracks are more likely to be completed later than matched tracks the user has never heard.** Unheard tracks similar to them are slightly more likely to be discovered than others the model ranks equally (E07 Q2). That may be why the penalties did not help, but we cannot say the skip is the reason: the skipped tracks had already reached the user, and skips may simply point to longer-term taste.
 - **Open:** whether that small advantage holds near the top of the list, and whether it has anything to do with the skip itself.
+
+**Next (E08):** a discovery model judged on *loved discoveries*: new artists a listener comes back to by choice. It must not win at smaller artists' expense. Step 1 counts how many there are before any model is built.
 
 These are associations in one platform's log. The project does **not** separate the reasons for a skip (taste, context, satiation or browsing).
 
@@ -36,6 +40,7 @@ uv run python scripts/kaggle_run.py run notebooks/01_yambda_diagnostics.ipynb
 | `src/musicbehav/benchmark.py`, `models.py`, `gpu_models.py` | Temporal splits, ranking metrics, ItemKNN and ALS |
 | `src/musicbehav/skip_models.py`, `provenance.py` | Skip penalties, candidate pools and provenance audits (E05–E06) |
 | `src/musicbehav/returns.py`, `metric_test.py` | E07 replication and within-user AUC test |
+| `src/musicbehav/discovery.py` | Loved discoveries, artist size and what a model could reach (E08) |
 | `scripts/kaggle_run.py` | Uploads `src/musicbehav` as a fingerprinted private Kaggle dataset and executes notebooks remotely |
 | `notebooks/` | Numbered research notebooks with their Kaggle outputs |
 | `EXPERIMENTS.md` | Running log of hypotheses, protocols, results, and conclusions |
