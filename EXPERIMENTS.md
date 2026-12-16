@@ -1425,3 +1425,44 @@ Step 1 made audio a feature only, because few loved artists were out of reach of
 - This does not test audio itself, or second chances.
 
 The run again saves one row per loved discovery, outside the repository.
+
+### E08 Step 4 Results (`notebooks/20_e08_artist_level_models.ipynb`) — **SMALL GAIN FOR BIGGER ARTISTS ONLY; SMALLER ARTISTS ARE A CANDIDATE PROBLEM, SO AUDIO IS TESTED NEXT**
+
+**Run:** code `f5fc546a1b19`, 102 minutes, no errors. Earlier counts and the five main results were reproduced. Candidates grew from 51,472 to 60,801 artists.
+
+| Recall@20, per-user mean | First meetings, all | First meetings, smaller | First meetings, under 100 | Both kinds, all | Both kinds, smaller |
+|---|---|---|---|---|---|
+| Track ALS | 6.57% | 0.49% | 0.03% | 9.19% | 0.63% |
+| **Artist ALS** (7 days, reg 50) | **6.81%** | 0.39% | 0.00% | 10.04% | 0.54% |
+| Track KNN | 4.66% | **1.66%** | **0.89%** | 6.11% | 1.97% |
+| Artist KNN (1 day) | 5.16% | 1.06% | 0.48% | 7.06% | 1.37% |
+| Mix with Track ALS (old bar) | 4.16% | 0.22% | 0.02% | 11.68% | 4.85% |
+| **Mix with Artist ALS (new bar)** | 4.16% | 0.14% | 0.00% | **12.04%** | 4.77% |
+
+**Decision 1: yes for Artist ALS, but the gain is small.** +0.24pp [+0.09, +0.40] on first meetings (+3.7%). For smaller artists it is worse than Track ALS: −0.10pp [−0.18, −0.02]. Artist KNN is worse than Track ALS overall (−1.41pp).
+
+**Decision 2: the model to beat is now the mix with Artist ALS**, 10 sampled artists and 10 from the model: 12.04%, against 11.68% for the old mix (+0.36pp [+0.23, +0.48], +3.0%). First meetings are unchanged (4.16%), so the gain again comes from second chances. Smaller artists lose slightly (−0.08pp, −1.7%).
+
+**Decision 3: a candidate problem for smaller artists.** The three models' first 500 hold **24.8%** [24.4, 25.2] of first meetings with smaller artists, well under the 50% line. By the logged rule, **audio is tested as a source of candidates before any ranking model.**
+
+| First meetings held, per-user mean | All | Smaller | Under 100 |
+|---|---|---|---|
+| Artist ALS, first 500 | 50.1% | 16.4% | 1.4% |
+| Track KNN, first 500 | 34.8% | 15.9% | 7.5% |
+| Union of three, 500 each | 59.7% | 24.8% | 6.9% |
+| Union of three, 167 each | 38.8% | 9.8% | 2.7% |
+| Never candidates | 2.8% | 8.8% | 22.8% |
+
+("Never candidates" is the share of loved discoveries, pooled.)
+
+**What this shows**
+- **The expected benefit for smaller artists did not appear.** Artist KNN finds fewer of them than Track KNN (−36% on first meetings), so neighbours wasted on the same artist were not the main problem.
+- **The union's advantage is mostly size.** At about 500 artists in total, it holds less than Artist ALS alone.
+- **Audio has room to help, but this is only a ceiling.** Of the smaller-artist first meetings the union missed, 93% are by artists with audio logged before the date. That says the artist could be scored, not that audio would rank them well.
+- The best Artist ALS version sits at the edge of what was tried (shortest half-life, strongest regularisation), so it may not be the best possible.
+
+**A simpler explanation to test beside audio (added after seeing these results):** bigger artists fill most of each model's first 500. Asking the same models for their first 500 *smaller* artists might recover many of these without audio. Audio has to beat that, at the same list size, to be worth adding.
+
+**Limits:** versions were chosen on the same users they are compared on. One seed of each ALS model is used in the second table.
+
+**Next:** audio against the models' own best smaller artists, as sources of candidates.
