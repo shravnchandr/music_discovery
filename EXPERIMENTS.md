@@ -1384,3 +1384,44 @@ Second chances are 20.2% of loved discoveries (12.7% for smaller artists, 9.4% u
 **Limits:** same users as step 3, so this explains that result and does not confirm it. The rates are associations: users may have been on their way back to these artists anyway.
 
 **Next:** a better simple method for first meetings, starting with models fitted on artists instead of tracks. Then a ranking model that combines the sources.
+
+## E08 Step 4 · Do Artist-Level Models Find More First Meetings? — **PRE-REGISTERED (Written Before Its Run)**
+
+**How it serves the north star:** first meetings with smaller artists are a quarter of all loved discoveries, and the best method so far finds 1.66% of them. This tests a cheap improvement, and whether better ranking alone could close the gap.
+
+**Why artists instead of tracks:** the goal is finding artists, but both models learn from tracks and take an artist's best one. That may waste `ItemKNN`'s neighbours on the same artist's tracks, and give artists with many tracks more chances in `TorchALS`.
+
+### Setup (Notebook 20)
+- **Same** validation users, date, definitions and fallback as steps 3 and 3b. The run stops if it does not reproduce their counts and main results.
+- **Artist models:** fitted on the 500M users' completed plays per artist, over all of the artist's tracks.
+- **Candidates are now artists completed by at least 5 users over all their tracks.** This contains the earlier set (at least one track with 5 users) and some smaller artists that set left out. The sampled list and track models stay as they were.
+
+| Model | Versions |
+|---|---|
+| Artist ALS | Half-life 7, 30 or 90 days; regularisation 10 or 50; three seeds. 128 factors and alpha 5, as in the track model |
+| Artist KNN | Half-life 1, 7, 30 or 90 days; 100 neighbours |
+| For comparison | Track ALS (7 days, three seeds), Track KNN (1 day), popular artists, sampled artists |
+
+The best version of each artist model is the one with the highest Recall@20 on **first meetings, all artists**. Results for smaller artists are shown for every version.
+
+### Decisions
+Two artist models are tested, so intervals are 97.5% ones.
+1. **Do artist models find more first meetings?** Yes for a model that beats Track ALS on first meetings, all artists.
+2. **Model to beat:** each artist model replaces Track ALS in the mix of 10 sampled artists and 10 from the model. If a new mix beats Mix 10+10 for all artists, it becomes the model to beat. If both do, the one with the higher Recall is chosen.
+3. **Ranking problem or candidate problem?** Take the first 500 artists from Track ALS, the best Artist ALS and the best Artist KNN together. If they hold **at least 50%** of first meetings with **smaller artists** (per-user mean), the ranking model comes next and audio is only a feature. If not, audio is tested as a source of candidates first.
+
+Step 1 made audio a feature only, because few loved artists were out of reach of the models. Decision 3 asks something different: whether the models place those artists anywhere near the top. *The 50% is a judgement call fixed here.* With these candidates, a ranking model could never find more than that share.
+
+### Described, Without a Verdict
+- The share of first meetings in each model's first 20, 100, 200 and 500, for all, smaller and under-100-listener artists.
+- **The union at equal size.** Three lists of 500 hold up to 1,500 artists, so a gain over one list of 500 could come from size alone. A union of 167 each is shown beside it, and the union without each model.
+- Artist models against Track KNN on smaller artists.
+- How many missed first meetings are by artists with audio that was logged before the date: the most that audio could add.
+
+### Limits
+- Versions are chosen and compared on the same validation users, which slightly flatters the winner.
+- A half-life of 90 days is the longest tried. If it wins, the best value may be longer.
+- The union uses one seed of each ALS model.
+- This does not test audio itself, or second chances.
+
+The run again saves one row per loved discovery, outside the repository.
