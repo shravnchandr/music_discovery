@@ -1545,3 +1545,70 @@ The run again saves one row per loved discovery, outside the repository.
 **Limits:** being a candidate is not being recommended. The same 500 in order put only 6.0% of first meetings with smaller artists in their first 20. The audio result is about these embeddings and this way of using them.
 
 **Next:** the ranking model.
+
+## E08 Step 6 · A Ranking Model for New Artists — **PRE-REGISTERED (Written Before Its Run)**
+
+**How it serves the north star:** steps 3–5 found where loved new artists can come from, but no simple method is best both overall and for smaller artists. This step learns which 20 of those candidates to show.
+
+### Setup (Notebook 22)
+| Part | Users | Date | Used for |
+|---|---|---|---|
+| Learn | First half of validation users | 14,595,200 | Training. Its labels end exactly where the validation date begins |
+| Choose | The same users | 18,396,800 | One setting: the bonus for smaller artists |
+| Judge | Second half of validation users | 18,396,800 | Both decisions |
+
+The halves are those of step 5. Final-test users are not used.
+
+- **Everything is rebuilt for each date** from the 500M users' plays before it: Artist ALS, Artist KNN, artist sizes, the cut-off for smaller artists, and artists' average sound. The training date never uses a model fitted at the validation date.
+- **Candidates, up to about 2,200 per user:** Artist ALS's first 500 artists and first 1,000 smaller ones, Artist KNN's first 500 smaller ones, and the 200 most recently sampled. Artist KNN replaces Track KNN: it held as many first meetings with artists under 100 listeners in step 5 (12.1% against 12.2%) and fits 15 times faster.
+- **Training rows:** users with a loved discovery; all their loved candidates and 100 random others each. Every user counts equally.
+- **Model:** XGBoost, predicting whether a candidate becomes a loved discovery. Settings are fixed, not tuned (depth 6, learning rate 0.05). A tenth of the training users decides when to stop. Scores are the average of 3 seeds.
+- **Judging:** every candidate of every user with a loved discovery is scored. Both bars are rebuilt in the same run, which stops if they do not match step 4.
+
+**What the model knows**
+
+| Group | Inputs |
+|---|---|
+| Basic | Scores and ranks from both models, audio similarity to the user's favourites, the artist's size, growth and organic share, and how much the user listens |
+| Other listeners | How often other listeners' plays of the artist are completed |
+| When | Whether the user has sampled the artist, and how long ago |
+| Details | How they sampled it: organic or not, number of starts, how far they got, starts in the last 7 days, number of tracks |
+
+### The Bonus for Smaller Artists
+Bigger artists have more loved discoveries, so a model trained only on those may give smaller ones too few places. One number is therefore added to the scores of smaller artists, from 0, 0.25, 0.5, 0.75, 1, 1.5, 2 and 3.
+
+**Rule (first half):** among bonuses that reach at least the Recall of both sampled artists and the mix for smaller artists, take the one with the highest Recall for all artists. If none does, take the one best for smaller artists.
+
+### Decision 1: Does It Go to the Final Test? (Second Half)
+Yes only if it passes everything, the rule fixed in steps 3 and 3b:
+1. **All artists:** better than the mix of 10 sampled artists and 10 from Artist ALS (12.04% over all validation users), with the 95% interval above zero.
+2. **Smaller artists:** the relative 95% interval rules out a drop larger than 10%, and does not lie entirely below zero, against **both** the mix (4.77%) and sampled artists (6.04%).
+
+If it fails, the final test is not used, and the log says which part failed.
+
+### Decision 2: Do Skips Help? (Second Half, No Bonus)
+Four versions have the same settings and differ only in what they know:
+
+| Version | Candidates | Inputs |
+|---|---|---|
+| Full | All | All |
+| Dates only | All | Without *details* |
+| Shuffled details | All | Each user's details swapped at random between the artists they sampled, in training and testing |
+| No skips | Without those only there because they were sampled | *Basic* only |
+
+- **2a. Does it matter *how* an artist was skipped, beyond when?** Yes if full beats *dates only* by at least 2% for all artists with the 95% interval above zero, **and** beats *shuffled details* with the interval above zero. The shuffled version guards against gains from simply having more inputs.
+- **2b. Does knowing what was skipped help in total?** Yes if full beats *no skips* by at least 2% with the interval above zero. This changes candidates and inputs together, and step 3b already showed that second chances are valuable, so a yes is expected. The size is what matters.
+
+*The 2% is a judgement call fixed here.*
+
+### Described, Without a Verdict
+- All comparisons separately for first meetings, second chances, smaller artists and those under 100 listeners.
+- The share of loved discoveries among the candidates, which is the most any ranking could find.
+- How many different artists are shown, and how much the 100 most shown take up.
+- Which inputs the model uses most. This does not show what causes a discovery.
+
+### Limits
+- The second half of validation users was already part of steps 3–5, which shaped this design. Only the final test is fully untouched.
+- *No skips* still knows artist sizes counted from all plays of at least 1%, including other listeners' skips.
+- Second chances and first meetings compete for the same 20 places, so a version can gain on one by losing the other.
+- The recommender decided what users sampled, so this shows what predicts a discovery, not what causes one.
