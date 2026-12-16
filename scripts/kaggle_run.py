@@ -28,11 +28,17 @@ BUILD = ROOT / "build" / "kaggle"
 KAGGLE = ["uvx", "--python", "3.12", "--with", "six", "kaggle"]
 CODE_DATASET = "musicbehav-src"
 MAX_FAILURES = 180  # about an hour or more of failed status checks in a row
+CALL_TIMEOUT = 900  # seconds; a stalled download otherwise hangs forever
 PINNED = ["numpy", "scipy", "polars", "huggingface-hub"]
 
 
 def kaggle(*args: str, check: bool = True) -> str:
-    out = subprocess.run([*KAGGLE, *args], capture_output=True, text=True)
+    try:
+        out = subprocess.run([*KAGGLE, *args], capture_output=True, text=True, timeout=CALL_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        if check:
+            sys.exit(f"kaggle {' '.join(args)} gave no answer within {CALL_TIMEOUT // 60} minutes")
+        return "timed out"
     if check and out.returncode != 0:
         sys.exit(f"kaggle {' '.join(args)} failed:\n{out.stdout}\n{out.stderr}")
     return out.stdout + out.stderr
@@ -124,6 +130,7 @@ def run(notebook: Path, out: Path, sync: bool, gpu: bool) -> None:
         if c.cell_type == "code":
             c.outputs, c.execution_count = [], None
     extra = nb.metadata.get("musicbehav", {}).get("datasets", [])
+    sources = [f"{user}/{k}" for k in nb.metadata.get("musicbehav", {}).get("kernels", [])]  # outputs of earlier runs
     pins = [f"{p}=={md.version(p)}" for p in PINNED]
     payload = base64.b64encode(nbformat.writes(nb).encode()).decode()
     (stage / "run.py").write_text(f"PINS = {pins!r}\nCODE_HASH = {code_hash()!r}\nNOTEBOOK = {payload!r}\nCELL_TIMEOUT = {11 * 3600}\n" + RUNNER)
@@ -140,7 +147,7 @@ def run(notebook: Path, out: Path, sync: bool, gpu: bool) -> None:
                 "enable_internet": True,
                 "dataset_sources": [f"{user}/{CODE_DATASET}", *extra],
                 "competition_sources": [],
-                "kernel_sources": [],
+                "kernel_sources": sources,
             },
             indent=2,
         )
