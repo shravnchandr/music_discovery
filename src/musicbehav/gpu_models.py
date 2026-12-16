@@ -428,12 +428,15 @@ def recommend_new_artists(
     k: int = 20,
     batch: int = 256,
     seed: int = 0,
-) -> np.ndarray:
+    within: np.ndarray | None = None,
+) -> np.ndarray | tuple[np.ndarray, np.ndarray]:
     """Each user's top `k` different artists they have not completed, as columns of `known`.
 
     An artist is ranked by their best-scoring track, so one album cannot fill several places. `artist_of` gives each
     scored track's artist column, or -1 if unknown; those tracks are skipped. Ties are broken by a seeded shuffle of
     artists. Places with nothing to recommend are -1, so the caller has to choose a fallback openly.
+
+    With `within`, a mask over artist columns, it also returns each user's top `k` among those artists only.
     """
     n_artists = known.shape[1]
     order = np.random.default_rng(seed).permutation(n_artists)  # shuffled position -> artist column
@@ -441,6 +444,7 @@ def recommend_new_artists(
     place[order] = np.arange(n_artists)
     place[-1] = n_artists  # spare column for tracks with no known artist
     out = np.full((profiles.shape[0], k), -1, dtype=np.int64)
+    inside = out.copy()
     to = None
     with torch.no_grad():
         for s in range(0, profiles.shape[0], batch):
@@ -452,6 +456,13 @@ def recommend_new_artists(
             had = known[s : s + batch].tocoo()
             best[torch.from_numpy(had.row.astype(np.int64)).to(best.device), torch.from_numpy(place[had.col]).to(best.device)] = float("-inf")
             value, at = torch.sort(best[:, :n_artists], dim=1, descending=True, stable=True)
+            if within is not None:
+                ok = torch.from_numpy(within[order]).to(at.device)[at] & torch.isfinite(value)
+                # The earlier an eligible artist sits in the sorted row, the larger its key
+                key = torch.where(ok, n_artists - torch.arange(n_artists, device=at.device), 0)
+                key, pos = torch.topk(key, min(k, n_artists), dim=1)
+                got = torch.gather(at, 1, pos).cpu().numpy()
+                inside[s : s + batch, : got.shape[1]] = np.where(key.cpu().numpy() > 0, order[got], -1)
             value, at = value[:, :k].cpu().numpy(), at[:, :k].cpu().numpy()
             out[s : s + batch, : at.shape[1]] = np.where(np.isfinite(value), order[at], -1)
-    return out
+    return out if within is None else (out, inside)

@@ -116,3 +116,9 @@ def test_new_artist_lists_match_brute_force(kind):
         mine = [a for a in got[u] if a >= 0]
         assert len(set(mine)) == len(mine) == len(want) and np.allclose([best[a] for a in mine], want, atol=1e-5)
     assert (got == -1).any()
+    within = np.arange(14) % 3 == 0
+    again, inside = gpu_models.recommend_new_artists(scorer, new, known, artist_of, k=8, batch=7, within=within)
+    assert np.array_equal(again, got)
+    full = gpu_models.recommend_new_artists(scorer, new, known, artist_of, k=14, batch=7)
+    for u in range(25):
+        assert [a for a in inside[u] if a >= 0] == [a for a in full[u] if a >= 0 and within[a]][:8]
