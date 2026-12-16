@@ -43,6 +43,7 @@ uv run python scripts/kaggle_run.py run notebooks/01_yambda_diagnostics.ipynb
 | `src/musicbehav/discovery.py` | Loved discoveries, artist size and what a model could reach (E08) |
 | `src/musicbehav/fresh.py` | Fresh Yambda-5B users: the fixed validation/final split and their play histories (E08) |
 | `src/musicbehav/artist_lists.py` | Lists of 20 new artists: simple baselines, fallback, places for smaller artists, hits (E08) |
+| `src/musicbehav/audio_search.py` | Artists who sound like a listener's recent favourites (E08) |
 | `scripts/kaggle_run.py` | Uploads `src/musicbehav` as a fingerprinted private Kaggle dataset and executes notebooks remotely |
 | `notebooks/` | Numbered research notebooks with their Kaggle outputs |
 | `EXPERIMENTS.md` | Running log of hypotheses, protocols, results, and conclusions |

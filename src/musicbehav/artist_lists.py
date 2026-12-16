@@ -58,6 +58,23 @@ def mix(first: np.ndarray, second: np.ndarray, n_first: int) -> np.ndarray:
     return out
 
 
+def take_turns(first: np.ndarray, second: np.ndarray) -> np.ndarray:
+    """One list from two, taking the best remaining artist from each in turn, without repeats.
+
+    Any first part of the result is a fair share of both, which is not true of `mix`.
+    """
+    n, k = first.shape
+    both = np.empty((n, 2 * k), dtype=np.int64)
+    both[:, ::2], both[:, 1::2] = first, second
+    order = np.argsort(both, axis=1, kind="stable")
+    ranked = np.take_along_axis(both, order, axis=1)
+    again = np.zeros_like(both, dtype=bool)
+    np.put_along_axis(again, order[:, 1:], ranked[:, 1:] == ranked[:, :-1], axis=1)
+    drop = again | (both < 0)
+    keep = np.argsort(drop, axis=1, kind="stable")[:, :k]
+    return np.where(np.take_along_axis(drop, keep, axis=1), -1, np.take_along_axis(both, keep, axis=1))
+
+
 def fill(lists: np.ndarray, known: sp.csr_matrix, order: np.ndarray) -> np.ndarray:
     """Fill empty places with the first artists in `order` the user does not know and that are not listed yet."""
     out = lists.copy()

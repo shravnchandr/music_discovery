@@ -86,3 +86,17 @@ def test_found_marks_only_own_targets():
     assert al.rank_in(lists, np.array([0, 0, 1, 0, 1]), np.array([1, 4, 2, 0, 4]), 5).tolist() == [1, -1, 1, -1, -1]
     # An empty place in row 1 must not match the last artist of row 0
     assert not al.found(np.array([[0, 1], [-1, 2]]), np.array([0]), np.array([4]), 5).any()
+
+
+def test_take_turns_matches_a_plain_loop():
+    rng = np.random.default_rng(3)
+    a, b = (np.array([rng.permutation(15)[:8] for _ in range(40)]) for _ in range(2))
+    a[rng.random(40) < 0.4, 5:] = -1
+    b[rng.random(40) < 0.4, 2:] = -1
+    got = al.take_turns(a, b)
+    for r in range(40):
+        want = []
+        for x in np.stack([a[r], b[r]], axis=1).ravel():
+            if x >= 0 and x not in want:
+                want.append(int(x))
+        assert got[r].tolist() == (want + [-1] * 8)[:8]
