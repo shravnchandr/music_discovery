@@ -1466,3 +1466,46 @@ The run again saves one row per loved discovery, outside the repository.
 **Limits:** versions were chosen on the same users they are compared on. One seed of each ALS model is used in the second table.
 
 **Next:** audio against the models' own best smaller artists, as sources of candidates.
+
+## E08 Step 5 · Can Audio Find Smaller Artists the Models Miss? — **PRE-REGISTERED (Written Before Its Run)**
+
+**How it serves the north star:** first meetings with smaller artists are a quarter of all loved discoveries, and three models' first 500 together hold only a quarter of them. A ranking model cannot recommend an artist it is never given.
+
+**This step is only about candidates:** which 500 smaller artists should a ranking model get to choose from? It does not change the model to beat.
+
+### Setup (Notebook 21)
+- **Users and targets:** fresh validation users with at least one first meeting with a smaller artist, and only those discoveries (69,815; the run checks this). Date and definitions as before.
+- **Lists:** exactly 500 smaller artists the user has not completed. Short lists are topped up with the most popular smaller artists.
+- **Measure:** the share of a user's first meetings with smaller artists that are in the list, averaged over users.
+- **Choose on one half, decide on the other.** Validation users are split in two by a hash. Every choice below is made on the first half; both decisions use only the second.
+
+**Without audio (9 lists):** popular smaller artists; Track ALS, Artist ALS, Artist KNN and Track KNN, each asked only for smaller artists; and Track KNN taking turns with each of the other four. Track KNN is in every pair because it was the strongest for the smallest artists in step 4. Model settings are the best from steps 3 and 4, with one seed.
+
+**Audio (4 versions):** a listener is their 10 most played recent tracks (30-day half-life), one per artist. An artist's score is their best match to any of them.
+
+| Choice | Versions | Why |
+|---|---|---|
+| What stands for an artist | The average of their tracks, or their 5 most completed tracks | Using every track would give an artist with 200 tracks 200 chances to match |
+| Correction for sounds close to everything | Off, or on | Some sounds are near neighbours of nearly everyone and can crowd out the rest |
+
+- **Audio may suggest any smaller artist with audio logged before the date,** including those with fewer than 5 listeners that the models cannot suggest. Only tracks logged by then are used, for artists and favourites.
+- **With audio:** the best list without audio gives 100 or 250 of its 500 places to audio. Places audio cannot fill go back to that list. The best of the eight versions is chosen.
+
+### Decisions (Second Half)
+1. **Is a separate list of smaller artists worth having?** Yes if the chosen list without audio holds more than Artist ALS's first 500 over all artists (95% interval above zero).
+2. **Does audio become a source of candidates?** Only if the list with audio holds **at least 10% more** (relative estimate) than the one without, at the same size, with the 95% interval above zero. Adding audio costs a large extra file and more work in every later step, so a tiny gain is not enough.
+
+**A gain only for artists under 100 listeners does not change decision 2.** It would be reported, and would need its own plan. *The 10% is a judgement call fixed here.*
+
+**What follows:** the ranking model comes next either way, using the sources that pass. Step 4's 50% line is not applied again: instead, the share of first meetings its candidates hold is stated as the most it could find.
+
+### Described, Without a Verdict
+- Results for artists with 100–722 listeners, under 100, and those the models cannot suggest.
+- How many different artists each list shows, and how much the 100 most shown take up.
+- The candidates a ranking model would have, with 500, 1,000 and 2,000 smaller artists.
+- Audio search time per user.
+
+### Limits
+- The embeddings were made by others from the sound alone; a poor result would be about this way of using them, not audio in general.
+- "In the list" is not "recommended". Being among 500 candidates is only the first step.
+- The second half of validation users was already part of steps 3 and 4, which shaped this design. Only the final-test users are fully untouched.
