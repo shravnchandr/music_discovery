@@ -1299,3 +1299,48 @@ Artists with under 100 listeners; the share of places each group gets; how many 
 **A weakness in the winning rule, found after seeing these results.** It compares smaller artists against the model to beat, and `TorchALS` finds almost none of theirs (0.63%), so that bar is too easy to pass. Before any learned model, the rule should also be applied against sampled artists. This would be a stricter rule, not a looser one.
 
 **Next:** a diagnostic that splits loved discoveries into artists the user had already sampled and artists they had never started.
+
+## E08 Step 3b · Why Do Sampled Artists Match the Best Model? — **PRE-REGISTERED (Written Before Its Run)**
+
+**How it serves the north star:** "finding music they love" may be two different problems. Knowing which one each method solves tells us what is worth building, and which one helps smaller artists.
+
+**This diagnostic was designed after seeing step 3's results, on the same validation users.** It explains those results; it does not confirm them independently. Only the final test can do that.
+
+### The Split
+Every loved discovery is one of two kinds, using only plays before the date:
+- **Second chance:** the user had started the artist (1–49%) but never completed a track. About 20% in step 1, and 13% for smaller artists.
+- **First meeting:** the user had never started the artist. A 0% play still counts as never started.
+
+**Expectation:** sampled artists find about half of second chances and almost no first meetings, while `TorchALS` finds mostly first meetings.
+
+### Setup (Notebook 19)
+Same users, date, candidates, lists and fallback as step 3. The run stops if it does not reproduce step 3's counts and main results. Methods: popular artists, sampled artists, `TorchALS` 7 days (three seeds), and `ItemKNN` 1 and 7 days.
+
+**Mixes:** the first 5, 10 or 15 places go to the user's most recently sampled artists, and the rest to `TorchALS` 7 days without repeats. Places a user's sampled artists cannot fill go to `TorchALS`.
+
+### Decisions
+1. **Does the standard model find first meetings?** Yes if `TorchALS` 7 days beats popular artists on first meetings, all artists (95% interval of the paired difference above zero).
+2. **Is there a better simple method?** A mix qualifies if it beats both `TorchALS` 7 days and sampled artists for all artists. Three mixes are tried, so 98.3% intervals are used. The qualifying mix with the highest Recall becomes the **model to beat**.
+
+**The stop rule is lifted only if both answers are yes.** That would mean step 3's tie came from two methods solving different problems. If 1 is no, first meetings need a better simple method before any learned model. If only 2 is no, the model to beat stays `TorchALS` and the hold stays.
+
+### The Winning Rule, Made Stricter
+This replaces step 3's rule for later models. On the final-test users:
+1. **All artists:** beats the model to beat, with the 95% interval above zero.
+2. **Smaller artists:** passes step 3's two-part check (no drop larger than M = 10%, and no clear drop) against the model to beat **and against sampled artists**.
+3. **Always reported:** Recall for second chances and first meetings separately. A gain from second chances alone must not be described as better discovery of unheard artists.
+
+The change was made after seeing that `TorchALS` finds only 0.63% of smaller artists' loved discoveries, which made the old check too easy. It can only make passing harder.
+
+### Described, Without a Verdict
+- `ItemKNN` against `TorchALS` on first meetings, for all, smaller and under-100-listener artists.
+- **Which sampled artists become loved:** the rate by time since the latest start (under 1 day, 1–3, 3–7, 7–30, 30+ days) and whether that start came from the feed or was organic. This covers all eligible users. If most second chances were started in the last few days, the list mainly catches people who are already exploring an artist. If many are older, it is closer to bringing artists back.
+- How much the two lists overlap.
+
+### Limits
+- The rates are associations. They do not show that suggesting an artist again would make someone love them.
+- A mix's gain may come entirely from second chances, which is why both kinds are reported.
+
+**Kept for later, not tested here:** both models score tracks and take an artist's best one. That may waste `ItemKNN`'s neighbours on tracks by the same artist, and favour artists with many tracks in `TorchALS`. Models fitted on artists directly would test this.
+
+The run also saves one row per loved discovery (which lists contained it), so later questions need no new run. The file stays out of the repository.
