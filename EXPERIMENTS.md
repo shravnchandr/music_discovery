@@ -1034,3 +1034,8 @@ The practical question, whether these are better or worse candidates at the same
 - **Rule (Q2's limits):** at least 50% matched and both imbalances below 0.1. If a bin misses only on the matched share, its result is described as covering matched tracks only. If either imbalance is too large, no conclusion is drawn for that bin, whatever its ratio.
 - **Ranks are saved** to files with listener counts, before the rank check, so later checks need no refit.
 - **If the 99.9% rank check fails:** it may be harmless rounding (with simulated last-digit changes, 99.94–100% of pairs passed, a thin margin). Find the cause first, and log any change before looking at outcomes. The limit is not loosened on the spot.
+- **Small advantages at ranks 1–100 (added while the second launch was running, before any output was seen):** a bin can pass the 0.1 SD limit and still be unbalanced enough to push the ratio above 1. For example, if the SD of log rank is about 2, a gap of 0.08 SD puts the controls about 17% deeper in the list.
+  - If the ratio is only slightly above 1, report the rank and listener gaps beside it, with the rank gap also as a percentage: `exp(|SMD| × SD of log rank) − 1`, from the saved ranks.
+  - The gaps favour the 2b tracks when the rank difference (track minus control) is negative, so the controls sit deeper, or when the listener difference is positive.
+  - If gaps in that direction could plausibly account for the advantage, the result is called **uncertain**, even if the CI is entirely above 1.
+- **Which run to read:** both launches share a name on Kaggle. The right one says "This is the second launch" and prints lines starting with `BALANCE`.
