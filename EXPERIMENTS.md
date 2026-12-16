@@ -819,6 +819,7 @@ The locked arm scored 0.03740. Its loss to `ItemKNN + D2` is about 0.7% relative
 **Conclusion:** penalising tracks similar to *recent* skips does not help order the tracks the recommender had already picked. This is not a result about skips in general.
 
 ### E07 So Far: What the Three Results Say Together
+*Superseded by "E07 Q1, Q2 and the Penalty Results Together", written after Q2.*
 - Skips are associated with lower return (Q1), yet the tested penalties help neither discovery (E06a test) nor ordering of tracks that were actually played (metric test).
 - **The proposed explanation is incomplete.** If penalties failed only because discovery compares skips with never-heard tracks, the metric test should have shown a gain.
 - **One remaining possibility, not yet tested:** Q1 concerns the skipped track itself, while the ItemKNN penalty acts on similar tracks, and the signal may not carry over to them. Q2b tests this, and Q2a compares skipped tracks with matched unheard ones. Q2's design is unchanged.
@@ -958,3 +959,56 @@ The practical question, whether these are better or worse candidates at the same
 | earlier, 2a, organic | `5269be07450bf6ec` | `e52fc4582cc2238a9f2b0b36bf4ea35d5dffdfd6e5ef77a0004dcc7b39e65bb1` |
 | earlier, 2b, organic | `e6ac8963bd1bb8e5` | `13f9f24c22982f07f33e1ea82f8e69e2c9fe76523e20fef9755972d8ab25baeb` |
 | earlier, 2b vs completed neighbours, organic | `b50260dfa02c5800` | `b060afdf9c61bf0d674c6fdeb15a9fb830495770b63e33ca1e416d327e1b94ae` |
+
+### E07 Q2 Results (`notebooks/14_e07_q2_outcomes_locked.ipynb`) — **ALL FOUR VERDICTS: BETTER**
+
+**Checks:** gate passed (all 18 files match the locked hashes and fingerprints). 100% of 2a tracks were skipped by their user in the week before T0, at both dates and for both sources. Track and user counts equal the locked ones.
+
+**Main results** (organic completion within 30 days; tracks with a score above zero; caliper 0.2 SD):
+
+| Analysis | Skips | T0 | Tracks | Controls | Ratio [95% CI] | Gap [95% CI] | Coverage | Verdict |
+|---|---|---|---|---|---|---|---|---|
+| **2a** | Recommended | **Primary** | 2.136% | 0.719% | **2.970 [2.794, 3.157]** | +1.417pp [+1.323, +1.511] | 76% | **Better** |
+| 2a | Recommended | Earlier | 2.578% | 0.625% | 4.125 [3.842, 4.401] | +1.953pp [+1.831, +2.077] | 77% | Better |
+| **2a** | Organic | **Primary** | 7.294% | 1.709% | **4.269 [4.055, 4.503]** | +5.585pp [+5.360, +5.824] | 61% | **Better** |
+| 2a | Organic | Earlier | 8.059% | 1.539% | 5.238 [4.942, 5.550] | +6.520pp [+6.268, +6.784] | 62% | Better |
+| **2b** | Recommended | **Primary** | 0.426% | 0.327% | **1.302 [1.244, 1.360]** | +0.099pp [+0.081, +0.116] | 65% | **Better** |
+| 2b | Recommended | Earlier | 0.385% | 0.286% | 1.346 [1.275, 1.422] | +0.099pp [+0.080, +0.119] | 65% | Better |
+| **2b** | Organic | **Primary** | 0.771% | 0.475% | **1.623 [1.543, 1.709]** | +0.296pp [+0.262, +0.331] | 45% | **Better** |
+| 2b | Organic | Earlier | 0.695% | 0.420% | 1.654 [1.553, 1.754] | +0.275pp [+0.239, +0.311] | 45% | Better |
+
+**No verdict (primary T0):**
+
+| Analysis | Skips | Version | Tracks | Controls | Ratio [95% CI] | Coverage |
+|---|---|---|---|---|---|---|
+| 2a | Recommended | Zero-score | 1.188% | 0.063% | 18.717 [15.216, 23.542] | 21% |
+| 2a | Organic | Zero-score | 3.859% | 0.058% | 66.511 [52.459, 83.870] | 34% |
+| 2b | Recommended | Zero-score | 0.082% | 0.031% | 2.670 [2.156, 3.314] | 28% |
+| 2b | Organic | Zero-score | 0.134% | 0.029% | 4.665 [3.770, 5.750] | 48% |
+| 2a | Recommended | Sensitivity | 2.198% | 0.644% | 3.412 [3.211, 3.640] | 69% |
+| 2a | Organic | Sensitivity | 7.950% | 1.232% | 6.453 [6.075, 6.854] | 46% |
+| 2b | Recommended | Sensitivity | 0.467% | 0.307% | 1.519 [1.452, 1.594] | 62% |
+| 2b | Organic | Sensitivity | 0.898% | 0.414% | 2.168 [2.050, 2.292] | 41% |
+| Second 2b | Recommended | Primary (failed balance) | 0.431% | 0.373% | 1.156 [1.056, 1.260] | 20% |
+| Second 2b | Organic | Primary (failed balance) | 0.658% | 0.575% | 1.145 [1.009, 1.293] | 10% |
+| Second 2b | Recommended | Sensitivity | 0.315% | 0.376% | 0.837 [0.777, 0.900] | 47% |
+| Second 2b | Organic | Sensitivity | 0.440% | 0.535% | 0.823 [0.755, 0.897] | 27% |
+
+- **Zero-score tracks point the same way** as the verdicts, at both dates. Their ratios are large because almost none of their controls are returned to (0.03–0.06%), so the gaps are the better guide.
+- **Expectations:** 2b was expected to be "practically the same". **That was wrong.** There was no prediction for 2a.
+- **Size:** 2a is large. 2b is clear but small in absolute terms: about 1 extra return per 1,000 neighbours for recommended skips and 3 per 1,000 for organic ones.
+- **Second 2b comparison:** its two versions point in opposite directions, so whether being near a *skip* differs from being near a *completed play* stays open. No verdict, as logged.
+
+**Reading (the "Better + Better" row logged before any outcome):** tracks near skips are better candidates than others at the same rank. That could explain why pushing them down hurts, whether or not the skip is the reason. Both sources agree, so by the registered rule the proposed explanation now has support. It does **not** show that skips are weak positives.
+
+**Limits**
+- **2a compares heard with never heard.** A skipped track has reached this user through a feed, search or playlist, and the controls have not. That exposure, or whatever led to it, may account for much of the gap. For organic skips the user or their own library probably chose the track.
+- **2b's controls exclude neighbours of every skip that week**, so they may also be further from everything the user was playing. The second comparison was meant to separate this and could not.
+- The recommender may have gone on serving some of these tracks, and it uses information we cannot match on. These are associations at equal model rank, not effects of skipping.
+- The main 2b result for organic skips covers 45% of the sampled neighbours.
+
+### E07 Q1, Q2 and the Penalty Results Together (Replaces "E07 So Far")
+- **Order of return:** completed tracks are returned to more than skipped ones at the same familiarity (Q1), and skipped ones more than matched never-heard ones (2a). The two rates are measured differently, so only the direction is comparable.
+- **Discovery (E06a):** penalties push down tracks near skips, which are better candidates than others at the same rank (2b). This fits the small losses seen, but was not tested directly as their cause.
+- **Ordering played tracks (metric test):** the penalty did not help there either. 2b does not explain that result, because both groups in that test had been played.
+- **What this supports:** not subtracting score from tracks near recent skips when choosing what to recommend next. Whether to *add* score was not tested.
