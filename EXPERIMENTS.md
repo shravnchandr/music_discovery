@@ -1223,3 +1223,46 @@ Before downloading anything, it rehearses scoring on made-up data of the same si
 - The projection covers these two baselines at the validation date. Fits at the final date will take somewhat longer, because there is more history, and later models need their own timing.
 
 **What this means for the winning rule.** By the planning formula, the final test's 95% interval for smaller artists will be about ±10% of their Recall (validation: ±12%). "Without lowering smaller artists" can therefore only be shown down to a drop of about that size. The baseline plan has to fix an allowed margin before its run.
+
+## E08 Step 3 · Simple Baselines — **PRE-REGISTERED (Written Before Its Run)**
+
+**How it serves the north star:** it shows how well simple methods already connect listeners with artists they come to love, and what it costs listeners to give smaller artists more room. Nothing here is a new model.
+
+**Question:** which simple method finds the most loved discoveries, and how does that change when smaller artists are guaranteed places?
+
+### Setup (Notebook 18)
+- **Users:** the 359,946 fresh validation users, with at least 30 days of history. This is the first time their outcomes are read. Final-test users are dropped as they are read.
+- **Definitions, date and smaller-artist rule:** as in steps 1 and 2. Validation date 18,396,800; smaller means under 723 listeners. The run first checks that it reproduces step 1's counts on the 500M users.
+- **Candidates:** the same for every method: artists with at least one modelled track (about 51,500). Loved artists outside that set count as misses for everyone.
+- **Lists:** 20 different artists the user has not completed. Every method's empty places are filled with the most popular artists the user does not know. How often that happens is reported.
+- **Main measure:** Recall@20 = loved discoveries in the list / loved discoveries (at most 20), averaged over users with at least one. For smaller artists, only their loved discoveries and the users who have one are counted. The pooled figure is reported beside it.
+
+| Method | Details |
+|---|---|
+| Popular artists | Most listeners among the 500M users in the previous 28 days |
+| Artists they've sampled | Artists the user started (1–49%) but never completed, recommended or organic, latest start first |
+| `ItemKNN` | Half-life of 1, 7 and 30 days. E04b chose 1 day for finding new *tracks* over 14 days, which may be too short here |
+| `TorchALS` | Half-life of 7 and 30 days, average of seeds 0, 1 and 2. Other settings from E04b |
+
+**Guaranteed places:** each list gets at least 5, 10, 15 or 20 smaller artists. The model's best smaller artists replace its lowest-ranked larger ones. This is used instead of adding a bonus to scores because `TorchALS` scores can be negative and `ItemKNN` scores are very uneven, so one bonus would mean different things in each.
+
+### Decisions
+1. **Model to beat:** the `ItemKNN` or `TorchALS` version with the highest Recall for all artists. **Stop rule:** if it does not beat both simple methods (95% interval of the paired difference above zero), no learned model is built until we understand why.
+2. **Boosted reference:** the largest guarantee (5, 10, 15 or 20) whose loss for all artists is shown to be under 5% (lower end of the relative interval above −5%). There may be none. A later model that claims to help smaller artists must also find more of their loved discoveries than this reference.
+3. **Margin for smaller artists, M:** 5% or 10%. Take the relative interval for smaller artists between the best `ItemKNN` and the best `TorchALS`, and scale its half-width to the final test's size. M is **5%** if that is at most 3.5%, otherwise **10%**. At 3.5%, a model with no true effect would pass a 5% margin about 80% of the time.
+
+### The Winning Rule for Later Models (Fixed Here)
+On the final-test users, against the model to beat:
+1. **All artists:** Recall rises, with the 95% interval above zero.
+2. **Smaller artists:** the relative interval rules out a drop larger than M, **and** does not lie entirely below zero. The second part stops a small but clear loss from passing.
+
+The estimate is always reported, pass or fail.
+
+### Also Reported, Without a Verdict
+Artists with under 100 listeners; the share of places each group gets; how many different artists are shown; results per seed; the guaranteed-places curve for the other models.
+
+### Limits
+- **A list can only be scored on what people found anyway.** Artists they would have loved but never came across count as misses, which probably hurts smaller artists most.
+- Comparisons between methods are fair under the same log, but the recommender behind that log shaped what people found.
+- Picking the best of five models on these users slightly flatters it. The final test uses different users.
+- Places given to each group are measured for users with a loved discovery, not all users.
