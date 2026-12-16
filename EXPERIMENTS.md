@@ -1612,3 +1612,46 @@ Four versions have the same settings and differ only in what they know:
 - *No skips* still knows artist sizes counted from all plays of at least 1%, including other listeners' skips.
 - Second chances and first meetings compete for the same 20 places, so a version can gain on one by losing the other.
 - The recommender decided what users sampled, so this shows what predicts a discovery, not what causes one.
+
+### E08 Step 6 Results (`notebooks/22_e08_ranking_model.ipynb`) — **THE RANKING MODEL FINDS 45% MORE LOVED DISCOVERIES THAN THE MIX AND PASSES FOR SMALLER ARTISTS; HOW AN ARTIST WAS SKIPPED HELPS**
+
+**Run:** code `633744b32e98`, 67 minutes, no errors, 6.1 GB RAM. Both bars match step 4 (mix 12.08% against 12.04%, sampled artists 9.25%). Trained on 36,526 users; judged on 39,974.
+
+**Chosen on the first half:** a bonus of 0.25 for smaller artists (17.47% for all artists, 6.86% for smaller ones).
+
+| Recall@20, second half [95% CI] | All | Smaller | Under 100 | First meetings | Second chances |
+|---|---|---|---|---|---|
+| Sampled artists | 9.23% [8.99, 9.47] | 5.98% [5.69, 6.27] | 4.23% | 0.53% | 38.27% |
+| Mix (the bar) | 12.04% [11.80, 12.32] | 4.59% [4.33, 4.87] | 3.34% | 4.32% | 38.20% |
+| Ranking model, no bonus | 17.41% [17.11, 17.74] | 5.97% [5.67, 6.27] | 3.51% | 10.43% | 39.41% |
+| **Ranking model, bonus 0.25** | **17.44%** [17.15, 17.77] | **7.01%** [6.69, 7.34] | 3.92% | 10.42% | 39.51% |
+
+**Decision 1: it goes to the final test.**
+- **All artists:** +5.40pp [+5.14, +5.66] over the mix, +44.8% [+42.3, +47.5]. Most of it is first meetings, at 2.4 times the mix's Recall.
+- **Smaller artists:** +52.8% [+45.1, +60.4] over the mix and +17.2% [+11.9, +22.7] over sampled artists.
+
+**Decision 2a: how an artist was skipped helps, beyond when.** Full beats *dates only* by +7.4% [+6.5, +8.4] and *shuffled details* by +7.1% [+6.1, +8.1]; the rule needed +2%. For smaller artists it is +34.5% [+29.4, +39.9]. Almost all of it is in choosing second chances (+12.9%); first meetings barely change (+0.6% [−0.3, +1.6]).
+
+**Decision 2b: knowing what was skipped helps in total.** Full beats *no skips* by +20.4% [+18.9, +22.0], and for smaller artists by 2.7 times. The price is fewer first meetings (−8.6% [−9.8, −7.5]), because second chances take some of the 20 places.
+
+**Checked because the gain is large (on synthetic data, after the run):** deleting every play from each date on and rebuilding gives identical models, inputs and candidates. There is no sign of a leak.
+
+**Cautions**
+- **Lists are more alike.** The 100 most shown artists take 50% of places, against 20% for the mix, and 27,906 different artists are shown against 36,606 (all validation users). Smaller artists get 14% of places against 17%, though more of those places become loved discoveries.
+- **Artists under 100 listeners:** better than the mix (+17.3%), but not shown to match sampled artists (−7.4% [−14.3, +0.3]). This was not part of the rule.
+- The candidates hold 69.1% of loved discoveries (first half), so ranking still has room to improve.
+- *Details* describe what a listener did under this recommender. They predict discoveries; they are not shown to cause them.
+
+**The bonus is a choice of values (exploratory, second half, looked at after the decisions)**
+
+| Bonus | All | Against the mix | Smaller | Against sampled artists | Under 100 |
+|---|---|---|---|---|---|
+| 0.25 (chosen) | 17.44% | +44.8% | 7.01% | +17.2% | 3.92% |
+| 0.5 | 17.36% | +44.1% | 7.96% | +33.2% | 4.26% |
+| **1** | 16.90% | +40.4% | 10.03% | +67.8% | 4.79% |
+| 2 | 14.30% | +18.7% | 12.98% | +117.2% | 5.58% |
+| 3 | 10.45% | −13.2% | 14.58% | +143.9% | 5.87% |
+
+A bonus of 1 loses 3.1% [2.5, 3.8] for all artists against 0.25, and gains 43.2% [39.5, 46.9] for smaller ones. **This step's selection rule also departed from step 1's**, which says that if several models qualify, the one that does most for smaller artists is chosen. Step 6 chose the best for all artists instead, and that difference was not pointed out when its plan was written. The bonus for the final test has to be settled in that test's plan, before it runs.
+
+**Next:** the plan for the one final test, on the 540,054 untouched users.
