@@ -1266,3 +1266,36 @@ Artists with under 100 listeners; the share of places each group gets; how many 
 - Comparisons between methods are fair under the same log, but the recommender behind that log shaped what people found.
 - Picking the best of five models on these users slightly flatters it. The final test uses different users.
 - Places given to each group are measured for users with a loved discovery, not all users.
+
+### E08 Step 3 Results (`notebooks/18_e08_simple_baselines.ipynb`) — **STOP RULE TRIGGERED: THE BEST MODEL DOES NOT BEAT "ARTISTS THEY'VE SAMPLED"**
+
+**Run:** code `444be31cc22b`, 79 minutes, no errors. It reproduced step 1's counts exactly. Of 268,508 eligible fresh users, 79,914 (29.8%) had a loved discovery, against 29.7% in step 1. 97.2% of loved discoveries were of candidate artists.
+
+| Recall@20, per-user mean [95% CI] | All artists | Smaller artists | Pooled, all | Places for smaller |
+|---|---|---|---|---|
+| Popular artists | 7.26% [7.11, 7.39] | 0.00% | 6.60% | 0.0% |
+| **Artists they've sampled** | **9.25%** [9.10, 9.42] | **6.04%** [5.81, 6.26] | 7.98% | 31.6% |
+| `ItemKNN` 1 day | 6.11% [5.99, 6.24] | 1.97% [1.84, 2.09] | 5.86% | 20.1% |
+| `ItemKNN` 7 days | 6.31% [6.19, 6.44] | 1.76% [1.65, 1.88] | 5.97% | 16.2% |
+| `ItemKNN` 30 days | 5.81% [5.70, 5.92] | 1.47% [1.36, 1.58] | 5.53% | 13.7% |
+| **`TorchALS` 7 days** | **9.19%** [9.06, 9.36] | 0.63% [0.57, 0.69] | **8.35%** | 5.2% |
+| `TorchALS` 30 days | 8.65% [8.52, 8.81] | 0.81% [0.74, 0.88] | 7.83% | 7.3% |
+
+**Decision 1: stop.** The model to beat is `TorchALS` 7 days. It beats popular artists by +1.93pp [+1.75, +2.11] but not sampled artists: −0.06pp [−0.26, +0.14]. By the logged rule, **no learned model is built until we understand why.** The pooled figures put `TorchALS` ahead (8.35% against 7.98%), so it does relatively better for users with many loved discoveries. The per-user figure leads.
+
+**Decision 2: no boosted reference.** Guaranteeing even 5 places costs `TorchALS` 11.3% [10.7, 11.9] of Recall for all artists. All 20 places would bring smaller artists to 6.26%, about what sampled artists reach (6.04%), but at a loss of 81% for all artists.
+
+**Decision 3: M = 10%** by the logged formula. The formula worked badly here: the two models differ almost threefold on smaller artists, which inflates the relative interval (half-width 28%). It says little about the precision of later comparisons.
+
+**What this shows**
+- **Going back to what people have sampled is a strong simple method.** It matches the best model overall and finds almost ten times the share of smaller artists' loved discoveries.
+- **`TorchALS` does well largely on bigger artists.** It shows about 6,800 different artists, against 42,000 for sampled artists.
+- **`ItemKNN` is worse than popular artists overall,** at every half-life.
+
+**Not yet known**
+- In step 1, about 20% of loved discoveries were of artists the user had already started. Sampled artists can only find those, apart from its popular fallback. `TorchALS` may be finding mostly different ones. The run did not split them.
+- This does not show that skipping leads to love, or that showing these artists again would help. The user, or the feed, had already picked them.
+
+**A weakness in the winning rule, found after seeing these results.** It compares smaller artists against the model to beat, and `TorchALS` finds almost none of theirs (0.63%), so that bar is too easy to pass. Before any learned model, the rule should also be applied against sampled artists. This would be a stricter rule, not a looser one.
+
+**Next:** a diagnostic that splits loved discoveries into artists the user had already sampled and artists they had never started.
