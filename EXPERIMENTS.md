@@ -715,6 +715,7 @@ The locked arm scored 0.03740. Its loss to `ItemKNN + D2` is about 0.7% relative
 | Better | Worse | Conflicts with the penalty results; investigate before recommending anything |
 | Worse | Better | Conflicts with the penalty results; investigate before recommending anything |
 
+- **The "Better + Better" and "Worse + Worse" readings were replaced on 2026-12-15, before any outcome code**, because the second 2b comparison failed its balance check. See "E07 Q2 Outcome Rules".
 - "Practically the same" or "Inconclusive" in either column means no claim about its sign. The verdict uses the primary T0; if the earlier T0 gives the opposite verdict, no sign is claimed.
 - The E06a penalties used recommended *and* organic skips, so the penalty results are called explained only if both sources give the same verdict.
 - **Limit:** Yandex chose what to play, probably using information we cannot match on. "Better" would show that skipped tracks are good *candidates*, not that being played or skipped caused the return.
@@ -901,3 +902,30 @@ Tracks with a score above zero, at the locked caliper (primary T0 / earlier T0):
 | 2b vs completed neighbours | Organic | `215d5469f5063fbb` | `85f6db0c2519ad9e` | `9d0f658788d38872` |
 
 **Next step, by the logged table:** build the outcome notebook, with the limit on 2b above.
+
+### E07 Q2 Outcome Rules (Logged After the Balance Results, Before Any Outcome Code or Outcome Was Seen)
+**Reading table.** This replaces the registered one, which credited 2b to skips. The failed second comparison no longer allows that.
+
+| 2a (track) | 2b (neighbours) | Reading |
+|---|---|---|
+| Better | Better | Tracks near skips are better candidates than others at the same rank. That could explain why pushing them down hurts, whether or not the skip is the reason. It does **not** show that skips are weak positives |
+| Worse | Worse | The proposed explanation fails. It does **not** show that skips made the neighbours worse |
+| Better | Worse | Unchanged: conflicts with the penalty results; investigate before recommending anything |
+| Worse | Better | Unchanged: conflicts with the penalty results; investigate before recommending anything |
+
+The practical question, whether these are better or worse candidates at the same rank, survives. Only the credit to skips is lost. The other registered rules stand: no sign is claimed from "practically the same" or "inconclusive", or if the earlier T0 gives the opposite verdict, and both sources must agree before the penalty results are called explained.
+
+- **Second 2b comparison: no verdict, from either version.** The sensitivity version passes its balance check only because its ranks ignore the skip week's completions. Those completions raise the controls' real ranks at T0, so the controls start with an advantage, which tilts the result towards "worse". The primary version leans the same way: its matched controls rank slightly higher (rank difference +0.108 SD for recommended skips, +0.105 for organic). Both are reported with intervals only.
+- **Verdicts come only from 2a and 2b, primary matching, tracks with a score above zero.** The 2a and 2b sensitivity results are reported with intervals and no verdict.
+- **Coverage, shown beside each result:** the share of all sampled tracks left after removing zero-score and unmatched ones, at the primary T0:
+
+| Analysis | Recommended | Organic |
+|---|---|---|
+| 2a | 76% | 61% |
+| 2b | 65% | 45% |
+| 2b vs completed neighbours | 20% | 10% |
+
+- **Zero-score tracks in 2a and 2b:** rates and intervals are shown beside the main result, as secondary and without a verdict.
+- **Locked caliper:** stored matches include controls out to 0.3 SD, but 2a and 2b are locked at 0.2. Fingerprints would still agree if the outcome code forgot to filter. A test covers this, and the notebook must reproduce notebook 12's track, user and matched counts at the locked caliper before computing outcomes.
+- **Outcome window:** organic plays completed (50% or more) from T0 up to, but not including, T0 + 30 days.
+- **Bootstrap:** resample users 2,000 times (seed 0). In each resample, recompute both mean rates over users, then take their ratio and gap; the 95% CI is the 2.5th to 97.5th percentile. Users with no returns stay in. If a resample has a control rate of zero, the ratio interval is undefined and the verdict is "inconclusive". If returns are rare, "inconclusive" is a real possibility.
