@@ -858,3 +858,46 @@ The design is as registered. These are the choices it left open. `musicbehav.mat
 | An error, or a match rate far from the 368-user check | Find out why before building anything |
 
 - **Zero-score tracks:** report their share next to the main result. They are outside the main estimate, so if there are many, Q2 describes only part of the skipped tracks.
+
+### E07 Q2 Matching Results (`notebooks/12_e07_q2_matching.ipynb`; No Outcomes Computed) — **2a AND 2b PASS; THE SECOND 2b COMPARISON FAILS**
+
+**Run:** code `4e3337aef0a0`, no errors. Eligible users with a first-heard skip: 47,802 at the primary T0 and 41,754 at the earlier one. Modelled tracks: 525,733 and 473,639.
+
+Tracks with a score above zero, at the locked caliper (primary T0 / earlier T0):
+
+| Analysis | Skips | Locked caliper | Tracks | Matched | SMD listeners | SMD rank | Verdict |
+|---|---|---|---|---|---|---|---|
+| 2a | Recommended | 0.2 | 394,715 / 331,463 | 96.5% / 96.4% | +0.006 / +0.007 | −0.005 / −0.005 | Passes |
+| 2a | Organic | 0.2 | 200,337 / 178,990 | 93.3% / 93.3% | +0.007 / +0.007 | −0.008 / −0.008 | Passes |
+| 2b | Recommended | 0.2 | 1,315,676 / 1,121,627 | 90.3% / 89.8% | +0.005 / +0.006 | −0.010 / −0.010 | Passes |
+| 2b | Organic | 0.2 | 853,841 / 748,211 | 86.1% / 85.8% | +0.004 / +0.005 | −0.012 / −0.012 | Passes |
+| 2b vs completed neighbours | Recommended | 0.3 | 963,112 / 828,838 | 36.3% / 36.3% | +0.020 / +0.021 | +0.108 / +0.109 | **Fails** |
+| 2b vs completed neighbours | Organic | 0.3 | 517,218 / 448,952 | 29.1% / 28.1% | +0.025 / +0.026 | +0.105 / +0.106 | **Fails** |
+
+- **Against the 368-user check:** 2a and 2b match rates are 2 points higher to 5 points lower, so there is no sign of an error.
+- **Second 2b comparison:** at 0.2 SD it failed only on the matched share (22–28%). Widening raised the share to 28–36%, still under 50%, and pushed the rank difference just over 0.1, so it now fails both checks. The widening rule is applied as written: it stays at 0.3 SD, limited to matched tracks. **A "better" or "worse" 2b result is therefore not credited to skips specifically.**
+- **Sensitivity (ranks from before the skip week, primary T0):** everything passes, including the second 2b comparison (84.6% recommended, 82.1% organic; rank +0.007 and +0.018). This suggests that completions in the skip week raise the ranks of their own neighbours, leaving few comparable controls. It does not lift the limit above, which was set on the primary matching before these results.
+
+**Zero-score tracks (outside the main estimate), primary T0 / earlier T0:**
+
+| Analysis | Recommended skips | Organic skips |
+|---|---|---|
+| 2a | 21.4% / 20.0% | 34.3% / 33.8% |
+| 2b | 28.0% / 27.4% | 47.6% / 47.4% |
+| 2b vs completed neighbours | 43.9% / 42.6% | 66.3% / 66.4% |
+
+- **Scope:** the main 2b estimate for organic skips covers only about half of the sampled neighbours, and 2a for organic skips about two thirds of the skipped tracks, before unmatched tracks are removed. Their shares go next to the main results.
+- In 2a and 2b, 99.8–100% of zero-score tracks were matched. In the second 2b comparison none were, at either date: its controls are neighbours of tracks completed that week, which the profile already gives a positive score.
+
+**Locked fingerprints:**
+
+| Analysis | Skips | Primary | Earlier | Sensitivity |
+|---|---|---|---|---|
+| 2a | Recommended | `e261c5caebc4a52b` | `3c8dc5885897db86` | `5b0935e3df9b2ec9` |
+| 2a | Organic | `f72928907fe2de42` | `d24cdde961821431` | `253151f08ab23db2` |
+| 2b | Recommended | `0f6d5286c26b1c6a` | `0354ff96b589e623` | `54c04d9ec5098266` |
+| 2b | Organic | `ebc0ceede2cebd7c` | `d572fb79adecfbce` | `3330964a5184b5b7` |
+| 2b vs completed neighbours | Recommended | `ea8f0b7a8ece8d18` | `e1c2ad92bf7358cb` | `e9224f20a4494d2c` |
+| 2b vs completed neighbours | Organic | `215d5469f5063fbb` | `85f6db0c2519ad9e` | `9d0f658788d38872` |
+
+**Next step, by the logged table:** build the outcome notebook, with the limit on 2b above.
