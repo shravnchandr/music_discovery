@@ -1167,4 +1167,6 @@ Before downloading anything, it rehearses scoring on made-up data of the same si
 - *2 to 4:* work out how many users fit, then apply step 1's definition order again with that number.
 - *5 or 6:* a bug or too few solver steps. Fix it, log it and rerun.
 
+**First launch stopped early (code `7f0f352ce5d5`), before any model was fitted.** The GPU rehearsal passed, and all 100,000 users were found with matching row counts. Then Polars refused the 5B file, which has more rows (4.79 billion) than it can open (2³² − 1). The file is now read by user range with PyArrow. The rules and limits above are unchanged.
+
 *The time, memory and 99% limits are judgement calls fixed here in advance.* Later models, such as a ranking model with audio, need their own timing.
