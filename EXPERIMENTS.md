@@ -1509,3 +1509,39 @@ The run again saves one row per loved discovery, outside the repository.
 - The embeddings were made by others from the sound alone; a poor result would be about this way of using them, not audio in general.
 - "In the list" is not "recommended". Being among 500 candidates is only the first step.
 - The second half of validation users was already part of steps 3 and 4, which shaped this design. Only the final-test users are fully untouched.
+
+### E08 Step 5 Results (`notebooks/21_e08_audio_candidates.ipynb`) — **ASKING THE MODEL FOR SMALLER ARTISTS MORE THAN DOUBLES WHAT IT HOLDS; AUDIO DOES NOT PASS**
+
+**Run:** code `fcb1391284dd`, 84 minutes, no errors. All 69,815 first meetings with smaller artists (34,197 users) and step 4's Artist ALS figure were reproduced.
+
+**Chosen on the first half of users:** Artist ALS asked only for smaller artists (38.7%), ahead of Track KNN with Artist ALS (36.6%) and Track ALS (36.3%). Best audio version: 5 most completed tracks, no correction, 100 of the 500 places.
+
+| Share of first meetings held by 500 artists, second half [95% CI] | Smaller | 100–722 listeners | Under 100 | Models cannot suggest |
+|---|---|---|---|---|
+| Artist ALS, all artists | 16.2% [15.7, 16.7] | 25.3% | 1.4% | 0.0% |
+| **Artist ALS, smaller artists only** | **38.1%** [37.4, 38.7] | **56.9%** | 6.5% | 0.0% |
+| The same, 100 places to audio | 35.7% [35.0, 36.3] | 52.7% | **7.1%** | 1.5% |
+| Audio alone | 7.5% [7.2, 7.9] | 7.7% | 7.1% | 3.8% |
+
+**Decision 1: yes.** A separate list of smaller artists holds +21.8pp [+21.3, +22.4] more than Artist ALS's first 500 over all artists: 2.3 times as much.
+
+**Decision 2: no.** Giving places to audio **lowers** the share held: −2.4pp [−2.7, −2.1], or −6.3%. The rule needed +10%. **Audio is not a source of candidates and stays a ranking feature.** All eight audio versions were below the list without audio in the first half too.
+
+**What this shows**
+- **Step 4's gap was mostly about who filled the list.** Artist ALS does know something about smaller artists, but bigger ones took its places.
+- **Audio helps a little for the very smallest artists:** +0.6pp [+0.2, +1.0] under 100 listeners (+9.4%), and 1.5% of first meetings with artists the models cannot suggest. By the logged rule this does not change the decision.
+- **More places from the same model beat adding audio.** Artist ALS 500 with 1,000 smaller artists holds 49.4% of first meetings with smaller artists; with 500 smaller artists and 500 from audio, 41.4% (descriptive, all validation users).
+
+**The most a ranking model could find** (Artist ALS's first 500, plus its smaller artists):
+
+| Smaller artists added | Smaller | 100–722 | Under 100 |
+|---|---|---|---|
+| 500 | 38.4% | 57.1% | 6.6% |
+| 1,000 | 49.4% | 70.5% | 14.2% |
+| 2,000 | 59.9% | 81.0% | 25.3% |
+
+**Still open: artists under 100 listeners.** Lists led by `ItemKNN` models hold about 12% of them at 500 places (first half), nearly twice Artist ALS, so they may be worth adding for this group.
+
+**Limits:** being a candidate is not being recommended. The same 500 in order put only 6.0% of first meetings with smaller artists in their first 20. The audio result is about these embeddings and this way of using them.
+
+**Next:** the ranking model.
