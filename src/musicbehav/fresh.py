@@ -1,0 +1,132 @@
+"""E08: fresh Yambda-5B users, for choosing between models and for the final test.
+
+Models are fitted on the 500M users. Fresh users are only scored, from their own plays before the date.
+Both files use the same user and track IDs, and the 500M users are part of the 5B file, so they are dropped by ID.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+import polars as pl
+import pyarrow.parquet as pq
+import scipy.sparse as sp
+
+from .benchmark import MIN_DECAY_WEIGHT
+from .discovery import DAY, HISTORY_DAYS
+from .skips import COMPLETE_PCT
+
+SPLIT_SEED = 20261215  # fixed before any fresh user's plays were read; never change it
+FINAL_SHARE = 0.6
+
+
+def is_final(uids: np.ndarray, seed: int = SPLIT_SEED, share: float = FINAL_SHARE) -> np.ndarray:
+    """True for final-test users, False for validation users.
+
+    The group depends only on the user's ID and the seed, through a SplitMix64 hash. It is the same in every run
+    and for any subset of users, and does not follow ID order or spacing (the 500M users are every tenth ID).
+    """
+    with np.errstate(over="ignore"):
+        z = np.asarray(uids).astype(np.uint64) + np.uint64(seed) * np.uint64(0x9E3779B97F4A7C15)
+        z = (z ^ (z >> np.uint64(30))) * np.uint64(0xBF58476D1CE4E5B9)
+        z = (z ^ (z >> np.uint64(27))) * np.uint64(0x94D049BB133111EB)
+        z = z ^ (z >> np.uint64(31))
+    return (z >> np.uint64(11)).astype(np.float64) / 2.0**53 < share
+
+
+def user_rows(path: str | Path) -> tuple[np.ndarray, np.ndarray]:
+    """Every user ID in a file sorted by `uid`, and their row counts. Reads only `uid`, one row group at a time."""
+    ids, counts = [], []
+    with pq.ParquetFile(path) as f:
+        for r in range(f.metadata.num_row_groups):
+            u, n = np.unique(f.read_row_group(r, columns=["uid"])["uid"].to_numpy(), return_counts=True)
+            if ids and u[0] < ids[-1][-1]:
+                raise ValueError("File is not sorted by uid")
+            ids.append(u)
+            counts.append(n)
+    uids, at = np.unique(np.concatenate(ids), return_inverse=True)
+    return uids, np.bincount(at, weights=np.concatenate(counts)).astype(np.int64)
+
+
+def modelled_items(multi_event: pl.LazyFrame, t0: int, min_users: int = 5) -> np.ndarray:
+    """Sorted IDs of tracks completed by at least `min_users` users before `t0`."""
+    return (
+        multi_event.filter(
+            (pl.col("event_type") == "listen") & (pl.col("timestamp") < t0) & (pl.col("played_ratio_pct") >= COMPLETE_PCT)
+        )
+        .select("uid", "item_id")
+        .unique()
+        .group_by("item_id")
+        .len()
+        .filter(pl.col("len") >= min_users)
+        .sort("item_id")
+        .collect()["item_id"]
+        .to_numpy()
+    )
+
+
+@dataclass
+class Profiles:
+    """Completed plays before the date, one row per user. Columns follow the `items` and `artists` passed in."""
+
+    uids: np.ndarray
+    plays: sp.csr_matrix  # completed plays per track
+    recent: dict[float, sp.csr_matrix]  # the same by half-life: each play counts half as much every that many days
+    known: sp.csr_matrix  # 1 for artists with a completed play, whether or not that track is modelled
+
+
+def read_profiles(
+    multi_event: pl.LazyFrame,
+    uids: np.ndarray,
+    t0: int,
+    items: np.ndarray,
+    artists: np.ndarray,
+    artist_map: pl.DataFrame,
+    *,
+    half_lives: tuple[float, ...],
+    history_days: float = HISTORY_DAYS,
+) -> Profiles:
+    """Profiles of those `uids` with at least `history_days` of history, from their listens before `t0` only.
+
+    `uids`, `items` and `artists` are sorted; `artist_map` has one artist per track.
+    """
+    uids = np.asarray(uids)
+    want = pl.DataFrame({"uid": pl.Series(uids, dtype=multi_event.collect_schema()["uid"])})
+    ev = (
+        multi_event.filter(
+            (pl.col("event_type") == "listen") & (pl.col("timestamp") < t0) & pl.col("uid").is_between(int(uids[0]), int(uids[-1]))
+        )
+        .select("uid", "item_id", "timestamp", "played_ratio_pct")
+        .collect()
+        .join(want, on="uid", how="semi")
+        .with_columns(pl.col("timestamp").cast(pl.Int64))
+    )
+    users = ev.group_by("uid").agg(pl.col("timestamp").min()).filter(pl.col("timestamp") <= t0 - history_days * DAY)["uid"].sort()
+    age = (pl.col("timestamp") - t0) * (np.log(2.0) / DAY)
+    pairs = (
+        ev.filter(pl.col("played_ratio_pct") >= COMPLETE_PCT)
+        .join(users.to_frame(), on="uid", how="semi")
+        .with_columns((age / h).exp().clip(lower_bound=MIN_DECAY_WEIGHT).alias(f"w{h}") for h in half_lives)
+        .group_by("uid", "item_id")
+        .agg(pl.len().alias("plays"), *(pl.col(f"w{h}").sum() for h in half_lives))
+        .join(artist_map, on="item_id", how="left")
+        .sort("uid", "item_id")
+    )
+    ids = users.to_numpy()
+    row = np.searchsorted(ids, pairs["uid"].to_numpy())
+
+    def place(values: np.ndarray, into: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        at = np.minimum(np.searchsorted(into, values), into.size - 1)
+        return at, into[at] == values
+
+    def matrix(data: np.ndarray, at: np.ndarray, ok: np.ndarray, width: int) -> sp.csr_matrix:
+        return sp.csr_matrix((data[ok].astype(np.float32), (row[ok], at[ok])), shape=(ids.size, width))
+
+    at, ok = place(pairs["item_id"].to_numpy(), items)
+    a_at, a_ok = place(pairs["artist_id"].fill_null(0).to_numpy(), artists)
+    known = matrix(np.ones(pairs.height), a_at, a_ok & pairs["artist_id"].is_not_null().to_numpy(), artists.size)
+    known.data[:] = 1.0
+    recent = {h: matrix(pairs[f"w{h}"].to_numpy(), at, ok, items.size) for h in half_lives}
+    return Profiles(ids, matrix(pairs["plays"].to_numpy(), at, ok, items.size), recent, known)

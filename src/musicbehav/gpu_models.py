@@ -7,11 +7,13 @@ semi-definite normal equations — never negative confidence).
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import numpy as np
 import scipy.sparse as sp
 import torch
 
-from .models import weight_matrix
+from .models import ItemKNN, weight_matrix
 
 
 def gpu_env_info() -> dict[str, object]:
@@ -111,6 +113,8 @@ class TorchALS:
         has_obs: torch.Tensor,
         X_cur: torch.Tensor,
         Y: torch.Tensor,
+        cg_steps: int | None = None,
+        gram: torch.Tensor | None = None,
     ) -> torch.Tensor:
         """Solve `(Y^T Y + reg*I + Y^T (C_u - I) Y) x_u = Y^T C_u p_u` on GPU via chunked batched CG.
 
@@ -121,11 +125,7 @@ class TorchALS:
         dev = Y.device
         f = Y.shape[1]
         n_rows = X_cur.shape[0]
-        # Compute Y^T Y + reg*I in float64 for numerical stability, then cast to float32
-        YtY_reg = (
-            Y.to(torch.float64).T @ Y.to(torch.float64)
-            + self.reg * torch.eye(f, dtype=torch.float64, device=dev)
-        ).to(torch.float32)
+        YtY_reg = self._gram(Y) if gram is None else gram
 
         # RHS: B[u] = sum_{i in pos_u} (1 + w_pos_ui) * Y[i]
         B = torch.zeros((n_rows, f), dtype=torch.float32, device=dev)
@@ -161,7 +161,7 @@ class TorchALS:
         P = R_res.clone()
         rs_old = (R_res * R_res).sum(dim=1)
 
-        for _ in range(self.cg_steps):
+        for _ in range(self.cg_steps if cg_steps is None else cg_steps):
             if float(rs_old.max()) < 1e-12:
                 break
             AP = apply_A(P)
@@ -252,6 +252,39 @@ class TorchALS:
             if dev.type == "cuda":
                 torch.cuda.empty_cache()
         return self
+
+    def _gram(self, Y: torch.Tensor) -> torch.Tensor:
+        """`Y^T Y + reg*I`, computed in float64 for numerical stability, then cast to float32."""
+        Y64 = Y.to(torch.float64)
+        return (Y64.T @ Y64 + self.reg * torch.eye(Y.shape[1], dtype=torch.float64, device=Y.device)).to(torch.float32)
+
+    def user_solver(self, cg_steps: int = 32) -> Callable[[sp.csr_matrix], torch.Tensor]:
+        """A function giving factors, on `device`, for users who were not in `fit`, with item factors held fixed.
+
+        Its input has the same columns as the matrix passed to `fit`. Each solve starts from zero, so it takes more
+        steps than a training half-step, which starts close to the answer. Users with no modelled plays get zeros.
+        The item factors are moved to the device and squared once, not per call.
+        """
+        dev = torch.device(self.device)
+        V = torch.from_numpy(self.item_factors).to(dev)
+        gram = self._gram(V)
+
+        def solve(X_new: sp.csr_matrix) -> torch.Tensor:
+            W, _ = _build_combined_weights(X_new, None, self.alpha, self.weighting, self.items)
+            n, seen = X_new.shape[0], np.diff(W.indptr)
+            rows = torch.from_numpy(np.repeat(np.arange(n, dtype=np.int32), seen)).to(dev)
+            cols = torch.from_numpy(W.indices.astype(np.int32)).to(dev)
+            w = torch.from_numpy(W.data.astype(np.float32)).to(dev)
+            start = torch.zeros((n, self.factors), dtype=torch.float32, device=dev)
+            has = torch.from_numpy(seen > 0).to(dev)
+            with torch.no_grad():
+                return self._cg_half_step(rows, cols, w, rows, cols, None, has, start, V, cg_steps, gram)
+
+        return solve
+
+    def fold_in(self, X_new: sp.csr_matrix, cg_steps: int = 32) -> np.ndarray:
+        """Factors for users who were not in `fit`; see `user_solver`."""
+        return self.user_solver(cg_steps)(X_new).cpu().numpy()
 
     def score(self, users: np.ndarray) -> np.ndarray:
         out = np.full((len(users), self.n_items), -np.inf, dtype=np.float32)
@@ -353,3 +386,72 @@ class TorchALS:
                                 break
                         out[start + r] = np.concatenate([picked, fill])[:k]
         return out
+
+
+def als_scorer(als: TorchALS) -> Callable[[sp.csr_matrix], torch.Tensor]:
+    """Scores over `als.items` for users outside `fit`, given their play matrix."""
+    VT = torch.from_numpy(als.item_factors).to(als.device).T
+    solve = als.user_solver()
+
+    def score(X: sp.csr_matrix) -> torch.Tensor:
+        U = solve(X)
+        return (U @ VT).masked_fill(~U.any(dim=1, keepdim=True), float("-inf"))
+
+    return score
+
+
+def knn_scorer(knn: ItemKNN, device: str) -> Callable[[sp.csr_matrix], torch.Tensor]:
+    """The same scores as `ItemKNN.score_with`, over `knn.items`. Tracks with no similar play get `-inf`.
+
+    The product is sparse and runs on the CPU, touching only the tracks each user played. Only its non-zero
+    entries go to the device, where they are placed in a dense block.
+    """
+    S = knn.S[knn.items][:, knn.items].tocsr()
+
+    def score(X: sp.csr_matrix) -> torch.Tensor:
+        P = (weight_matrix(X[:, knn.items], knn.weighting) @ S).tocsr()
+        out = torch.full(P.shape, float("-inf"), dtype=torch.float32, device=device)
+        keep = P.data > 0
+        at = np.repeat(np.arange(P.shape[0], dtype=np.int64) * P.shape[1], np.diff(P.indptr))[keep] + P.indices[keep]
+        out.view(-1)[torch.from_numpy(at).to(device)] = torch.from_numpy(P.data[keep].astype(np.float32)).to(device)
+        return out
+
+    return score
+
+
+def recommend_new_artists(
+    score: Callable[[sp.csr_matrix], torch.Tensor],
+    profiles: sp.csr_matrix,
+    known: sp.csr_matrix,
+    artist_of: np.ndarray,
+    *,
+    k: int = 20,
+    batch: int = 256,
+    seed: int = 0,
+) -> np.ndarray:
+    """Each user's top `k` different artists they have not completed, as columns of `known`.
+
+    An artist is ranked by their best-scoring track, so one album cannot fill several places. `artist_of` gives each
+    scored track's artist column, or -1 if unknown; those tracks are skipped. Ties are broken by a seeded shuffle of
+    artists. Places with nothing to recommend are -1, so the caller has to choose a fallback openly.
+    """
+    n_artists = known.shape[1]
+    order = np.random.default_rng(seed).permutation(n_artists)  # shuffled position -> artist column
+    place = np.empty(n_artists + 1, dtype=np.int64)
+    place[order] = np.arange(n_artists)
+    place[-1] = n_artists  # spare column for tracks with no known artist
+    out = np.full((profiles.shape[0], k), -1, dtype=np.int64)
+    to = None
+    with torch.no_grad():
+        for s in range(0, profiles.shape[0], batch):
+            scores = score(profiles[s : s + batch])
+            if to is None:
+                to = torch.from_numpy(place[artist_of]).to(scores.device)
+            best = torch.full((scores.shape[0], n_artists + 1), float("-inf"), device=scores.device)
+            best.scatter_reduce_(1, to.expand(scores.shape[0], -1), scores, "amax")
+            had = known[s : s + batch].tocoo()
+            best[torch.from_numpy(had.row.astype(np.int64)).to(best.device), torch.from_numpy(place[had.col]).to(best.device)] = float("-inf")
+            value, at = torch.sort(best[:, :n_artists], dim=1, descending=True, stable=True)
+            value, at = value[:, :k].cpu().numpy(), at[:, :k].cpu().numpy()
+            out[s : s + batch, : at.shape[1]] = np.where(np.isfinite(value), order[at], -1)
+    return out

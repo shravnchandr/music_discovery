@@ -141,7 +141,7 @@ def count_discoveries(
     lf = multi_event.filter((pl.col("event_type") == "listen") & (pl.col("timestamp") < stop)).select(
         "uid", "item_id", "timestamp", "is_organic", "played_ratio_pct"
     )
-    am = artist_map.select("item_id", "artist_id").collect().sort("item_id", "artist_id").unique("item_id", keep="first", maintain_order=True)
+    am = primary_artist(artist_map)
     parts: dict[str, list[tuple]] = {d: [] for d in dates}
     # Files are sorted by uid, so ranges let Parquet skip most of the file for each shard
     uids = multi_event.select(pl.col("uid").unique()).collect()["uid"].sort().to_numpy()
@@ -171,6 +171,12 @@ def count_discoveries(
             pl.concat(users).sort("uid"), sum(unmapped),
         )  # fmt: skip
     return out
+
+
+def primary_artist(artist_map: pl.LazyFrame) -> pl.DataFrame:
+    """One artist per track: the lowest ID if a track has several."""
+    am = artist_map.select("item_id", "artist_id").collect().sort("item_id", "artist_id")
+    return am.unique("item_id", keep="first", maintain_order=True)
 
 
 def size_cutoff(artist_stats: pl.DataFrame, share: float) -> int:
