@@ -34,14 +34,21 @@ def test_split_is_fixed_and_ignores_id_patterns():
     assert "".join("01"[int(x)] for x in fresh.is_final(np.arange(1, 41))) == PINNED
 
 
-def test_user_rows_across_row_groups(world, tmp_path):
-    ev = world[0]
+def test_user_file_across_row_groups(world, tmp_path):
+    ev, amap, items, artists = world
     ev.write_parquet(tmp_path / "a.parquet", row_group_size=700)
-    uids, n = fresh.user_rows(tmp_path / "a.parquet")
+    f = fresh.UserFile(tmp_path / "a.parquet")
+    uids, n = f.user_rows()
     assert dict(zip(uids.tolist(), n.tolist())) == dict(ev.group_by("uid").len().iter_rows())
+    for lo, hi in ((0, 0), (17, 41), (89, 89), (0, 89), (500, 600)):
+        want = ev.filter(pl.col("uid").is_between(lo, hi)).select(fresh.EVENT_COLUMNS)
+        assert f.users(lo, hi).with_columns(pl.col("event_type").cast(pl.String)).collect().equals(want)
+    ids = np.arange(17, 42)
+    a, b = (fresh.read_profiles(x, ids, T0, items, artists, amap, half_lives=(7.0,)) for x in (f.users(17, 41), ev.lazy()))
+    assert np.array_equal(a.uids, b.uids) and (a.recent[7.0] != b.recent[7.0]).nnz == 0 and (a.known != b.known).nnz == 0
     ev.sort("timestamp").write_parquet(tmp_path / "b.parquet", row_group_size=700)
     with pytest.raises(ValueError):
-        fresh.user_rows(tmp_path / "b.parquet")
+        fresh.UserFile(tmp_path / "b.parquet")
 
 
 def test_profiles_match_plain_loops_and_ignore_later_plays(world):

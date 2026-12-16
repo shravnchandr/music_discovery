@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import BinaryIO
 
 import numpy as np
 import polars as pl
@@ -20,6 +21,7 @@ from .skips import COMPLETE_PCT
 
 SPLIT_SEED = 20261215  # fixed before any fresh user's plays were read; never change it
 FINAL_SHARE = 0.6
+EVENT_COLUMNS = ["uid", "item_id", "timestamp", "is_organic", "played_ratio_pct", "event_type"]
 
 
 def is_final(uids: np.ndarray, seed: int = SPLIT_SEED, share: float = FINAL_SHARE) -> np.ndarray:
@@ -36,18 +38,36 @@ def is_final(uids: np.ndarray, seed: int = SPLIT_SEED, share: float = FINAL_SHAR
     return (z >> np.uint64(11)).astype(np.float64) / 2.0**53 < share
 
 
-def user_rows(path: str | Path) -> tuple[np.ndarray, np.ndarray]:
-    """Every user ID in a file sorted by `uid`, and their row counts. Reads only `uid`, one row group at a time."""
-    ids, counts = [], []
-    with pq.ParquetFile(path) as f:
-        for r in range(f.metadata.num_row_groups):
-            u, n = np.unique(f.read_row_group(r, columns=["uid"])["uid"].to_numpy(), return_counts=True)
-            if ids and u[0] < ids[-1][-1]:
-                raise ValueError("File is not sorted by uid")
+class UserFile:
+    """An event file sorted by `uid`, read one range of users at a time.
+
+    Polars cannot open the 5B file at all: it has 4.79 billion rows, over Polars' limit of 2^32 - 1 per file.
+    """
+
+    def __init__(self, source: str | Path | BinaryIO):
+        self._file = pq.ParquetFile(source, read_dictionary=["event_type"])
+        meta = self._file.metadata
+        at = self._file.schema_arrow.get_field_index("uid")
+        stats = [meta.row_group(r).column(at).statistics for r in range(meta.num_row_groups)]
+        self._first, self._last = np.array([s.min for s in stats]), np.array([s.max for s in stats])
+        if (self._first[1:] < self._last[:-1]).any():
+            raise ValueError("File is not sorted by uid")
+
+    def user_rows(self) -> tuple[np.ndarray, np.ndarray]:
+        """Every user ID and their row counts. Reads only `uid`."""
+        ids, counts = [], []
+        for r in range(self._first.size):
+            u, n = np.unique(self._file.read_row_group(r, columns=["uid"])["uid"].to_numpy(), return_counts=True)
             ids.append(u)
             counts.append(n)
-    uids, at = np.unique(np.concatenate(ids), return_inverse=True)
-    return uids, np.bincount(at, weights=np.concatenate(counts)).astype(np.int64)
+        uids, at = np.unique(np.concatenate(ids), return_inverse=True)
+        return uids, np.bincount(at, weights=np.concatenate(counts)).astype(np.int64)
+
+    def users(self, first: int, last: int, columns: list[str] | None = None) -> pl.LazyFrame:
+        """All events of users `first` to `last`, both included, in file order."""
+        groups = np.flatnonzero((self._last >= first) & (self._first <= last))
+        table = self._file.read_row_groups(groups.tolist(), columns=columns or EVENT_COLUMNS)
+        return pl.from_arrow(table).lazy().filter(pl.col("uid").is_between(first, last))
 
 
 def modelled_items(multi_event: pl.LazyFrame, t0: int, min_users: int = 5) -> np.ndarray:
