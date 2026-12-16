@@ -1170,3 +1170,23 @@ Before downloading anything, it rehearses scoring on made-up data of the same si
 **First launch stopped early (code `7f0f352ce5d5`), before any model was fitted.** The GPU rehearsal passed, and all 100,000 users were found with matching row counts. Then Polars refused the 5B file, which has more rows (4.79 billion) than it can open (2³² − 1). The file is now read by user range with PyArrow. The rules and limits above are unchanged.
 
 *The time, memory and 99% limits are judgement calls fixed here in advance.* Later models, such as a ranking model with audio, need their own timing.
+
+### E08 Step 2 Results (`notebooks/17_e08_fresh_user_feasibility.ipynb`) — **GO ON ALL SIX CHECKS**
+
+**Run:** second launch, code `f2f19ee68adc`, about 32 minutes, no errors.
+
+| Check | Result | Limit |
+|---|---|---|
+| 500M users found in the 5B file | 100,000 of 100,000, same row counts; 20 of 20 full records identical | all |
+| Final-test users | 540,054 (validation: 359,946) | at least 530,112 |
+| Projected final test | 1.1 hours | 9 hours |
+| Peak memory | 5.9 GB RAM, 4.7 GB GPU | 24 and 14 GB |
+| Lists hold only new, different artists | yes, for 27,132 users and both models | all |
+| `TorchALS` lists match the exact solution | 100.00% of artists, 500 users | 99% |
+
+- **The definition and the final test size from step 1 stand.** The 500M users are exactly the IDs that are multiples of ten, so the split by hash was needed.
+- **Fresh users look like the 500M users in the one way checked here:** about 75% of those read had at least 30 days of history, as in step 1.
+- **About 1.7% of users got fewer than 20 artists**, so a fallback is needed.
+- The projection covers these two baselines at the validation date. Fits at the final date will take somewhat longer, because there is more history, and later models need their own timing.
+
+**What this means for the winning rule.** By the planning formula, the final test's 95% interval for smaller artists will be about ±10% of their Recall (validation: ±12%). "Without lowering smaller artists" can therefore only be shown down to a drop of about that size. The baseline plan has to fix an allowed margin before its run.
