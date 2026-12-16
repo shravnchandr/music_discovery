@@ -27,6 +27,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "build" / "kaggle"
 KAGGLE = ["uvx", "--python", "3.12", "--with", "six", "kaggle"]
 CODE_DATASET = "musicbehav-src"
+MAX_FAILURES = 180  # about an hour or more of failed status checks in a row
 PINNED = ["numpy", "scipy", "polars", "huggingface-hub"]
 
 
@@ -157,13 +158,17 @@ def run(notebook: Path, out: Path, sync: bool, gpu: bool) -> None:
     if "error" in msg.lower():
         sys.exit(f"push failed: {msg}")
 
-    ref, started = f"{user}/{slug}", time.time()
+    ref, started, failures = f"{user}/{slug}", time.time(), 0
     while True:
         time.sleep(20)
         status = kaggle("kernels", "status", ref, check=False).strip()
         if "has status" not in status:  # a lost connection says nothing about the run, so keep waiting
-            print(f"  {int(time.time() - started):>4}s  status check failed: {status[-150:]}", flush=True)
+            failures += 1
+            print(f"  {int(time.time() - started):>4}s  status check failed ({failures}): {status[-150:]}", flush=True)
+            if failures == MAX_FAILURES:
+                sys.exit(f"{failures} status checks failed in a row. {ref} may not exist, or may still be running; check Kaggle.")
             continue
+        failures = 0
         state = status.split('"')[-2] if '"' in status else status
         print(f"  {int(time.time() - started):>4}s  {state}", flush=True)
         if any(s in state.lower() for s in ("complete", "error", "cancel")):
