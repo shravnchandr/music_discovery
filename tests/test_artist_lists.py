@@ -24,6 +24,21 @@ def test_sampled_artists_match_plain_loops():
         want = sorted((-last[k], k[1]) for k in best if k[0] == u and best[k] < 50 and k[1] % 7)[:5]
         assert [int(artists[a]) for a in got[r] if a >= 0] == [a for _, a in want]
     assert (got >= 0).any()
+    rows = al.sampled_history(listens, uids, artists, T0)
+    assert rows.height == sum(k[0] % 2 == 1 and k[1] % 7 > 0 and r < 50 for k, r in best.items())
+    plays = listens.filter((pl.col("timestamp") < T0) & (pl.col("played_ratio_pct") >= 1))
+    for u, a, t, organic, starts in rows.iter_rows():
+        own = plays.filter((pl.col("uid") == u) & (pl.col("artist_id") == a))
+        assert starts == own.height and t == last[u, a]
+        assert organic == (own.filter(pl.col("timestamp") == t)["is_organic"].max() == 1)
+
+
+def test_mix_takes_the_first_list_then_fills_without_repeats():
+    a = np.array([[1, 2, 3, 4], [5, -1, -1, -1], [-1, -1, -1, -1]])
+    b = np.array([[2, 9, 1, 8], [7, 5, 6, 0], [3, 2, -1, -1]])
+    assert al.mix(a, b, 2).tolist() == [[1, 2, 9, 8], [5, 7, 6, 0], [3, 2, -1, -1]]
+    assert al.mix(a, b, 0).tolist() == b.tolist()
+    assert al.mix(a, b, 4)[0].tolist() == a[0].tolist()
 
 
 def _lists(rng, n, width, known):
@@ -66,5 +81,7 @@ def test_quota_replaces_the_lowest_larger_artists():
 def test_found_marks_only_own_targets():
     lists = np.array([[3, 1, -1], [1, 2, 0]])
     assert al.found(lists, np.array([0, 0, 1]), np.array([1, 4, 2]), 5).tolist() == [[False, True, False], [False, True, False]]
+    assert al.listed(lists, np.array([0, 0, 1, 0]), np.array([1, 4, 2, 0]), 5).tolist() == [True, False, True, False]
+    assert not al.listed(np.array([[0, 1], [-1, 2]]), np.array([0]), np.array([4]), 5).any()
     # An empty place in row 1 must not match the last artist of row 0
     assert not al.found(np.array([[0, 1], [-1, 2]]), np.array([0]), np.array([4]), 5).any()

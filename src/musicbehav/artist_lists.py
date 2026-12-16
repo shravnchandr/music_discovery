@@ -15,25 +15,46 @@ from .skips import COMPLETE_PCT
 K = 20
 
 
-def sampled_artists(listens: pl.DataFrame, uids: np.ndarray, artists: np.ndarray, t0: int, k: int = K) -> np.ndarray:
-    """Artists each user started before `t0` but never completed, latest start first.
+def sampled_history(listens: pl.DataFrame, uids: np.ndarray, artists: np.ndarray, t0: int) -> pl.DataFrame:
+    """Artists each user started before `t0` but never completed, latest start first within a user.
 
     A start is a 1-49% play, recommended or organic. `listens` has `artist_id`; `uids` and `artists` are sorted.
+    Returns `uid`, `artist_id`, `last` (time of the latest start), `organic` (whether that start was) and `starts`.
     """
-    out = np.full((len(uids), k), -1, dtype=np.int64)
-    ratio = pl.col("played_ratio_pct")
-    rows = (
-        listens.filter((pl.col("timestamp") < t0) & pl.col("artist_id").is_in(artists.tolist()) & (ratio >= 1))
+    ratio, time = pl.col("played_ratio_pct"), pl.col("timestamp")
+    return (
+        listens.filter((time < t0) & pl.col("artist_id").is_in(artists.tolist()) & (ratio >= 1))
         .join(pl.DataFrame({"uid": pl.Series(uids, dtype=listens.schema["uid"])}), on="uid", how="semi")
         .group_by("uid", "artist_id")
-        .agg(best=ratio.max(), last=pl.col("timestamp").max())
+        .agg(
+            best=ratio.max(), last=time.max(), organic=pl.col("is_organic").filter(time == time.max()).max() == 1, starts=pl.len()
+        )
         .filter(pl.col("best") < COMPLETE_PCT)
+        .drop("best")
         .sort(["uid", "last", "artist_id"], descending=[False, True, False])
-        .with_columns(place=pl.int_range(pl.len()).over("uid"))
-        .filter(pl.col("place") < k)
     )
+
+
+def sampled_artists(listens: pl.DataFrame, uids: np.ndarray, artists: np.ndarray, t0: int, k: int = K) -> np.ndarray:
+    """Each user's `k` most recently sampled artists; see `sampled_history`."""
+    out = np.full((len(uids), k), -1, dtype=np.int64)
+    rows = sampled_history(listens, uids, artists, t0).with_columns(place=pl.int_range(pl.len()).over("uid")).filter(pl.col("place") < k)
     at = np.searchsorted(uids, rows["uid"].to_numpy()), rows["place"].to_numpy()
     out[at] = np.searchsorted(artists, rows["artist_id"].to_numpy())
+    return out
+
+
+def mix(first: np.ndarray, second: np.ndarray, n_first: int) -> np.ndarray:
+    """The first `n_first` artists of one list, then the best of the other that are not already there.
+
+    Empty places in `first` go to `second`, so a user who has sampled few artists gets more from the model.
+    """
+    out = np.full_like(first, -1)
+    for r in range(len(first)):
+        a = first[r, :n_first][first[r, :n_first] >= 0]
+        b = second[r][(second[r] >= 0) & ~np.isin(second[r], a)]
+        both = np.concatenate([a, b])[: out.shape[1]]
+        out[r, : both.size] = both
     return out
 
 
@@ -70,3 +91,9 @@ def found(lists: np.ndarray, rows: np.ndarray, cols: np.ndarray, n_artists: int)
     """True for each place holding one of the user's targets. Targets are (`rows`, `cols`) pairs."""
     keys = np.asarray(rows, dtype=np.int64) * n_artists + cols
     return np.isin(np.arange(len(lists))[:, None] * n_artists + lists, keys) & (lists >= 0)
+
+
+def listed(lists: np.ndarray, rows: np.ndarray, cols: np.ndarray, n_artists: int) -> np.ndarray:
+    """For each target (`rows`, `cols`), whether that artist is in that user's list."""
+    places = (np.arange(len(lists))[:, None] * n_artists + lists)[lists >= 0]
+    return np.isin(np.asarray(rows, dtype=np.int64) * n_artists + cols, places)
