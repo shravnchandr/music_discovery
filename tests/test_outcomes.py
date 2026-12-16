@@ -71,6 +71,26 @@ def test_controls_beyond_the_locked_caliper_are_ignored():
     assert a["fingerprint"] == b["fingerprint"] and outcomes.mismatches({"x": a}, {"x": b})
 
 
+def test_recomputed_ranks_equal_the_matching_ranks(result):  # noqa: F811
+    h, knn, prof, res = result
+    for m in res.values():
+        got = outcomes.log_ranks(h.split.train_comp, knn, prof, m.user, np.column_stack([m.item, m.control]), batch=7)
+        assert np.allclose(got[:, 0], m.log_rank, equal_nan=True)
+        assert np.allclose(got[:, 1:], m.control_log_rank, equal_nan=True)
+
+
+def test_keep_splits_the_tracks_without_losing_any(result, returned):  # noqa: F811
+    h, _, _, res = result
+    m = res[("2b", "organic")]
+    top = m.log_rank <= np.log(30)
+    a, b, both = (outcomes.user_rates(m, returned, h.split.n_items, 0.3, keep=k) for k in (top, ~top, None))
+    assert min(a.tracks.sum(), b.tracks.sum()) > 0 and a.tracks.sum() + b.tracks.sum() == both.tracks.sum()
+    total = np.zeros(h.split.n_users)
+    for r in (a, b):
+        total[r.user] += r.tracks * r.control_rate
+    assert np.allclose(total[both.user], both.tracks * both.control_rate)
+
+
 def test_lock_check_reports_every_kind_of_difference():
     m = _hand()
     lock = {"x": outcomes.lock_record(m, 0.2)}

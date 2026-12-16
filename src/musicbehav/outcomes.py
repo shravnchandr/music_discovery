@@ -9,8 +9,11 @@ from dataclasses import dataclass
 
 import numpy as np
 import polars as pl
+import scipy.sparse as sp
+from scipy.stats import rankdata
 
 from .matching import Matches, balance
+from .models import ItemKNN, weight_matrix
 from .returns import _boot_means, _ci
 from .skips import COMPLETE_PCT
 
@@ -65,6 +68,33 @@ def returned_pairs(
     return np.sort(u[ok].astype(np.int64) * item_ids.size + i[ok])
 
 
+def log_ranks(
+    train_comp: sp.csr_matrix, knn: ItemKNN, profile: sp.csr_matrix, user: np.ndarray, items: np.ndarray, batch: int = 256
+) -> np.ndarray:
+    """Log matching rank of each `items[row, :]` for `user[row]` (NaN for -1 or a zero score), as in `matching`.
+
+    `user` must be sorted, as it is in `Matches`."""
+    assert (np.diff(user) >= 0).all()
+    W = weight_matrix(profile, knn.weighting).tocsr()
+    out = np.full(items.shape, np.nan)
+    rank = np.full(W.shape[1], np.nan)
+    users, first = np.unique(user, return_index=True)
+    ends = np.append(first, user.size)
+    for start in range(0, users.size, batch):
+        ub = users[start : start + batch]
+        B = (W[ub] @ knn.S).tocsr()
+        for r, u in enumerate(ub):
+            cols, vals = B.indices[B.indptr[r] : B.indptr[r + 1]], B.data[B.indptr[r] : B.indptr[r + 1]]
+            done = train_comp.indices[train_comp.indptr[u] : train_comp.indptr[u + 1]]
+            ok = (vals > 0) & ~np.isin(cols, done)
+            cols = cols[ok]
+            rank[cols] = np.log(rankdata(-vals[ok]).astype(np.float64))
+            rows = slice(ends[start + r], ends[start + r + 1])
+            out[rows] = np.where(items[rows] >= 0, rank[items[rows]], np.nan)
+            rank[cols] = np.nan
+    return out
+
+
 @dataclass
 class UserRates:
     """One entry per user with at least one matched track."""
@@ -75,10 +105,16 @@ class UserRates:
     control_rate: np.ndarray  # mean, over the same tracks, of each track's mean control return
 
 
-def user_rates(m: Matches, returned: np.ndarray, n_items: int, caliper: float, *, zero: bool = False) -> UserRates:
-    """Average controls within a track, then tracks within a user, using only controls within `caliper`."""
+def user_rates(
+    m: Matches, returned: np.ndarray, n_items: int, caliper: float, *, zero: bool = False, keep: np.ndarray | None = None
+) -> UserRates:
+    """Average controls within a track, then tracks within a user, using only controls within `caliper`.
+
+    `keep` limits the tracks of interest (one flag per row of `m`)."""
     ok = (m.distance <= caliper * (1 + 1e-9)) & (m.control >= 0)
     hit = (m.zero == zero) & ok.any(axis=1)
+    if keep is not None:
+        hit &= keep
     ok, user = ok[hit], m.user[hit].astype(np.int64)
 
     def came_back(items: np.ndarray, u: np.ndarray) -> np.ndarray:
