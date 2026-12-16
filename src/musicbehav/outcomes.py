@@ -5,7 +5,7 @@ Matching lives in `matching.py` and never sees an outcome. Check `mismatches` be
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, fields, replace
 
 import numpy as np
 import polars as pl
@@ -93,6 +93,42 @@ def log_ranks(
             out[rows] = np.where(items[rows] >= 0, rank[items[rows]], np.nan)
             rank[cols] = np.nan
     return out
+
+
+def with_variables(m: Matches, log_rank: np.ndarray, listeners: np.ndarray) -> Matches:
+    """Put matching variables back on saved 2b matches, so `matching.balance` can be computed for any subset.
+
+    `log_rank` has one column for the track, then one per control; `listeners` is per track in the catalogue.
+    SDs are over all scored tracks in `m`, as in the matching. A control with no recomputed rank is dropped.
+    (For 2a tracks the matching also subtracts the user's own skip from the listener count; not done here.)"""
+    ll = np.log1p(listeners.astype(np.float64))
+    scored = ~m.zero
+    lost = scored[:, None] & (m.control >= 0) & np.isnan(log_rank[:, 1:])
+    return replace(
+        m,
+        log_rank=log_rank[:, 0],
+        log_listeners=ll[m.item],
+        distance=np.where(lost, np.inf, m.distance),
+        control_log_rank=log_rank[:, 1:],
+        control_log_listeners=np.where(m.control >= 0, ll[np.maximum(m.control, 0)], np.nan),
+        sd={
+            "log_rank": float(np.nanstd(log_rank[scored, 0])) if scored.any() else 0.0,
+            "log_listeners": float(ll[m.item[scored]].std()) if scored.any() else 0.0,
+            "log_listeners_zero": float(ll[m.item[~scored]].std()) if (~scored).any() else 0.0,
+        },
+    )
+
+
+def rows(m: Matches, keep: np.ndarray) -> Matches:
+    """The matches of a subset of tracks, with the SDs of the full set."""
+    return Matches(*(getattr(m, f.name)[keep] for f in fields(m) if f.name != "sd"), sd=m.sd)
+
+
+def balance_status(b: dict[str, float]) -> str:
+    """The rank split's rule: an imbalance blocks any conclusion, a low matched share limits it."""
+    if not (abs(b["smd_log_rank"]) < 0.1 and abs(b["smd_log_listeners"]) < 0.1):  # also when undefined
+        return "NO CONCLUSION (imbalance)"
+    return "ok" if b["matched"] >= 0.5 else "MATCHED TRACKS ONLY"
 
 
 @dataclass

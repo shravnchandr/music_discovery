@@ -79,6 +79,32 @@ def test_recomputed_ranks_equal_the_matching_ranks(result):  # noqa: F811
         assert np.allclose(got[:, 1:], m.control_log_rank, equal_nan=True)
 
 
+def test_balance_from_saved_matches_equals_the_matching_balance(result):  # noqa: F811
+    h, knn, prof, res = result
+    for key, m in res.items():
+        if key[0] == "2a":
+            continue
+        none = np.empty(0)
+        saved = replace(m, log_rank=none, log_listeners=none, control_log_rank=none, control_log_listeners=none, sd={})
+        lr = outcomes.log_ranks(h.split.train_comp, knn, prof, m.user, np.column_stack([m.item, m.control]))
+        full = outcomes.with_variables(saved, lr, h.listeners)
+        for c in (0.2, 0.3):
+            want = matching.balance(m, c)
+            assert all(np.isclose(v, want[k], equal_nan=True) for k, v in matching.balance(full, c).items())
+        top = full.log_rank <= np.log(30)
+        part = matching.balance(outcomes.rows(full, top), 0.3)
+        hit = top & (m.distance <= 0.3 * (1 + 1e-9)).any(axis=1)
+        assert part["tracks"] == top.sum() and part["matched_tracks"] == hit.sum()
+
+
+def test_balance_status():
+    s = lambda matched, rank, listeners: outcomes.balance_status(
+        {"matched": matched, "smd_log_rank": rank, "smd_log_listeners": listeners}
+    )
+    assert s(0.5, 0.09, -0.09) == "ok" and s(0.49, 0.0, 0.0) == "MATCHED TRACKS ONLY"
+    assert {s(0.9, -0.1, 0.0), s(0.9, 0.0, 0.2), s(0.2, 0.3, 0.0), s(0.0, np.nan, np.nan)} == {"NO CONCLUSION (imbalance)"}
+
+
 def test_keep_splits_the_tracks_without_losing_any(result, returned):  # noqa: F811
     h, _, _, res = result
     m = res[("2b", "organic")]
