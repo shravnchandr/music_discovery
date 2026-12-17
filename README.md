@@ -56,3 +56,7 @@ uv run python scripts/kaggle_run.py run notebooks/01_yambda_diagnostics.ipynb
 - `flat/50m/multi_event.parquet` — `uid`, `item_id`, `timestamp` (seconds, in 5-second bins; marks when playback ended), `is_organic`, `played_ratio_pct`, `track_length_seconds`, `event_type` (`listen`, `like`, `unlike`, `dislike`, `undislike`)
 - `artist_item_mapping.parquet` — `artist_id`, `item_id`
 - `embeddings.parquet` — precomputed audio embeddings (used in Phase 2+ via filtered track subset)
+
+## Licence
+
+The code and text are under the [MIT licence](LICENSE). The Yambda data is not included here and has its own licence (Apache 2.0, from Yandex).
