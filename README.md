@@ -58,6 +58,7 @@ The executed notebook is saved over the local copy.
 | `src/musicbehav/benchmark.py`, `models.py`, `gpu_models.py` | Temporal splits, ranking metrics, ItemKNN and ALS |
 | `src/musicbehav/skip_models.py`, `provenance.py` | Skip penalties, candidate pools and provenance audits (E05–E06) |
 | `src/musicbehav/returns.py`, `metric_test.py` | E07 replication and within-user AUC test |
+| `src/musicbehav/matching.py`, `outcomes.py` | Matching skipped tracks to never-heard ones, and comparing what happened to them later (E07 Q2) |
 | `src/musicbehav/discovery.py` | Loved discoveries, artist size and what a model could reach (E08) |
 | `src/musicbehav/fresh.py` | Fresh Yambda-5B users: the fixed validation/final split and their play histories (E08) |
 | `src/musicbehav/artist_lists.py` | Lists of 20 new artists: simple baselines, fallback, places for smaller artists, hits (E08) |
