@@ -1,6 +1,6 @@
 # A Skip Is Not a No
 
-*What skipped songs say about the music people come to love, and how smaller artists can be heard more. Draft.*
+*What skipped songs say about the music people come to love, and how smaller artists can be heard more.*
 
 I've had a lot of downs in my life, and every time, it's music that picks me back up. It connects people, breaks language barriers, helps them understand other cultures, and brings out the best in them.
 
@@ -94,7 +94,7 @@ The details help choose who deserves a second chance. They don't help with artis
 - **"Smaller" means smaller in this data,** not a measure of how well known someone is.
 - **I can't say why anyone skipped.** Taste, mood and a busy moment all look the same in a log.
 
-**If you have listening logs from another service, I'd love to see this tested there.** You wouldn't need to share any data: the test could run on your side, and the overall results would be enough. The plan to follow is written down in the notes below. I'd want to know the answer whichever way it goes.
+**If you have listening logs from another service, I'd love to see this tested there.** You wouldn't need to share any data: the test could run on your side, and the overall results would be enough. The plan to follow is written down in the notes below. I'd want to know the answer whichever way it goes: please [open an issue on GitHub](https://github.com/shravnchandr/music_discovery/issues).
 
 ## If You Build Music Recommenders
 
