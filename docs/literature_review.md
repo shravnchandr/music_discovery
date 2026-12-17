@@ -1,11 +1,18 @@
 # Literature review: music listening behaviour, skips and satiation
 
+> **This is a working document from the project's first direction** (E01–E07), kept as a record. It is not up to date:
+> - Its "novel" and "nobody has published" statements were leads from the searches done at the time, not established facts.
+> - Its plans and proposed experiments were mostly not run.
+> - Some suggested second datasets turned out to be unusable for this work.
+>
+> For how the final result compares with earlier studies, see [related_work.md](related_work.md).
+
 Compiled 2026-12-14 for the `musicbehav` project (Yambda-50M). Two parts:
 
 - **Part 1 — Skip meaning, satiation, organic vs algorithmic listening, Yambda follow-ups, methodological pitfalls.** Positions E02–E03 against prior work, gives a novelty gap analysis, E05 baselines, second datasets and venues.
 - **Part 2 — Broader behavioural modelling approaches** (listening intent, point-process/survival/ACT-R models, causal effects of exposure, discovery). Proposes 16 testable experiments and a prioritised roadmap.
 
-Each reference is tagged by how much was read (full text, abstract, snippet, informal). Treat abstract-only claims as leads to check before citing. Supporting notes are in `research_notes/`.
+Each reference is tagged by how much was read (full text, abstract, snippet, informal). Treat abstract-only claims as leads to check before citing. The supporting notes are not included in this repository.
 
 **Citation note:** arXiv 2612.07549, "Familiarity-Aware Score Adjustment for Recommendation: An Empirical Study Across Five Tasks", is by Liang Chen (December 2026); cite it as Chen (2026).
 
