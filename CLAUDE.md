@@ -1,24 +1,25 @@
 # CLAUDE.md
 
-Music-specific behavioral modeling (`musicbehav`) on Yambda-50M: what a skip means, and how satiation
-and recovery work in repeat listening. Python 3.12 with `uv`; package in `src/musicbehav/`, numbered
-notebooks in `notebooks/`, every result in `EXPERIMENTS.md`. This project is separate from
-`~/Projects/music_recsys`; don't modify that one.
+`musicbehav`: what skips say about the music people come to love, and how smaller artists can be heard more,
+studied on the Yambda logs (Yandex Music). The project began with skips and repeat listening (E01–E07) and moved
+to loved discoveries (E08), whose final test is done; its final-test users are used up. Python 3.12 with `uv`;
+package in `src/musicbehav/`, numbered notebooks in `notebooks/`. `EXPERIMENTS.md` has the summary table and
+standard setup; full entries are in `docs/experiments/`.
 
 ## North star
 
 **Listeners finding music they love, and smaller artists being heard.** Every new experiment should serve this; say
-how in its `EXPERIMENTS.md` entry. A model wins only if it improves loved discoveries without lowering those from
+how in its log entry. A model wins only if it improves loved discoveries without lowering those from
 smaller artists (definitions in E08).
 
 ## Ground rules
 
 - **Verify the behavioral phenomenon before building an architecture.**
 - **Pre-register before running.** Write the hypothesis, the exact comparison, the primary estimate and
-  the stop/go criteria into `EXPERIMENTS.md` *before* the Kaggle run. Judge results against them, and
+  the stop/go criteria into the log (`docs/experiments/`) *before* the Kaggle run. Judge results against them, and
   label anything not pre-registered as exploratory. Don't write conclusions into plot titles or
   markdown before the outputs exist.
-- **Log every experiment in `EXPERIMENTS.md`**: hypothesis, dataset/window definitions, tables with
+- **Log every experiment in `docs/experiments/`**, with one line in the `EXPERIMENTS.md` table: hypothesis, dataset/window definitions, tables with
   CIs, and honest conclusions, including nulls. Mark entries that later work supersedes.
 - **Describe associations, not causes.** This is an observational log and the recommender decides
   what users see. Say "is associated with" unless the design actually identifies an effect.

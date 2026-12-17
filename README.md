@@ -1,34 +1,52 @@
-# music_research
+# A Skip Is Not a No
 
-> **North star:** listeners finding music they love, and smaller artists being heard.
+**Helping listeners find music they love, and smaller artists be heard.**
 
-Behavioral modeling of music listening on the **Yambda** streaming logs (Yandex Music). It asks two questions:
+Should a music app ever show you an artist again after you skip them? This project tests that on public listening logs from Yandex Music, and builds a recommender that gives skipped artists a second chance.
 
-1. **What does a skip mean?** How skips relate to later listening, by familiarity, source (recommended or organic) and how much of the track was played, and whether that helps a recommender.
-2. **How does repeat listening change over time?** How completion changes with repeated plays and breaks between them.
+**Read the article: [A Skip Is Not a No](docs/article.md)**
 
-## Where it stands
+## What it found
 
-- **Skipped tracks are returned to less often** than completed ones at the same familiarity. This held in about 71,000 new users (E07 Q1).
-- **The tested skip penalties did not improve recommendations.** They slightly lowered discovery Recall (E06a), and penalising tracks similar to recent skips did not help order tracks the recommender had already picked (E07 metric test).
-- **Skipped tracks are more likely to be completed later than matched tracks the user has never heard.** Unheard tracks similar to them are slightly more likely to be discovered than others the model ranks equally (E07 Q2). That may be why the penalties did not help, but we cannot say the skip is the reason: the skipped tracks had already reached the user, and skips may simply point to longer-term taste.
-- **Unresolved:** whether that small advantage holds near the top of the list. It is clear below rank 100, but at ranks 1–100 only 26–36% of tracks could be matched and the two kinds of skip gave different readings. Whether it has anything to do with the skip itself is also open.
+The goal is **loved discoveries**: someone chooses a song by an artist they had never finished a song by, then comes back to that artist by choice on at least two later days. **Smaller artists** are those outside the group that takes 80% of plays.
 
-**Discovery (E08):** a discovery model judged on *loved discoveries*: new artists a listener comes back to by choice. It must not win at smaller artists' expense. Step 1 found about 79,000 of them in two weeks of listening, 29% by smaller artists, and nearly all of them reachable by today's models. Step 3 compared simple methods on fresh listeners. Going back to artists a listener had sampled but never finished a track by did as well as the best standard model, and far better for smaller artists. The two methods mostly find different things: second chances with sampled artists, and first meetings with unheard ones. A simple mix of them found 26–27% more loved discoveries than either alone, all of the gain from second chances. First meetings with smaller artists are still mostly missed: three models' first 500 suggestions together hold only a quarter of them. Asking one model for smaller artists only raises that to 38%, while adding artists that sound similar lowers it. A ranking model that chooses among all these sources found 45% more loved discoveries than the simple mix in validation, and 53% more by smaller artists. How a listener skipped an artist helps it choose second chances. **The final test confirmed it** on 140,891 listeners set aside from the start, in a later period: 38% more loved discoveries than the mix, and 2.5 times as many by smaller artists. Lists are more alike than the mix's, and only a live test could show whether people would respond to them this way.
+In one final test on 140,891 listeners kept aside from the start, the model found **38% more loved discoveries** than a simple mix of two baselines, and **2.5 times as many by smaller artists**.
 
-These are associations in one platform's log. The project does **not** separate the reasons for a skip (taste, context, satiation or browsing).
+![Share of loved discoveries found in a list of 20 artists, for all artists and for smaller artists. The new model finds 15.4% and 10.6%; the simple mix finds 11.2% and 4.2%.](docs/final_test.svg)
 
-Every experiment, including nulls, is logged in [EXPERIMENTS.md](EXPERIMENTS.md).
+- **Artists people skipped are good candidates.** Simply showing the artists a listener had recently sampled, but never finished a song by, matched the best standard model in an early comparison.
+- **How they skipped matters.** How far they got, how often they tried and who chose the song add 6% to what the timing alone gives.
+- **Penalising skips didn't help.** It made recommendations very slightly worse.
 
-## Setup
+## What it doesn't show
 
-Heavy notebooks run on Kaggle (fetching `yandex/yambda` from Hugging Face on the worker so large datasets never sit locally).
+- It looks back at what people did. Only a live test could show that these lists would *cause* more discoveries.
+- It covers one service over about ten months, and was not compared with Yandex's own recommender.
+- The model's lists are more alike than the simple mix's, and the smallest artists are still hard to reach.
+- It cannot say *why* someone skipped.
+
+## How it got here
+
+The project began with a different question: what does a skip mean, and how does repeat listening change over time? Skipped songs were returned to less often than finished ones, so the obvious step was to penalise them. That failed. Looking into why showed that skipped songs do better than similar songs the listener has never heard, and that led to the discovery work.
+
+The earlier code and notebooks are kept because the result builds on them. **[EXPERIMENTS.md](EXPERIMENTS.md) summarises every experiment, including the ones that failed.** [Related work](docs/related_work.md) covers what others had already shown.
+
+## Running it
+
+You need Python 3.12 and [uv](https://docs.astral.sh/uv/). The tests use made-up data, so they need no download:
 
 ```sh
 uv sync
 uv run pytest -q
-uv run python scripts/kaggle_run.py run notebooks/01_yambda_diagnostics.ipynb
 ```
+
+The full notebooks run on Kaggle with your own account, because the data is too large for most laptops. The worker downloads it from Hugging Face. To repeat the final test (about two hours on a GPU):
+
+```sh
+uv run python scripts/kaggle_run.py run notebooks/23_e08_final_test.ipynb --gpu
+```
+
+The executed notebook is saved over the local copy.
 
 ## Layout
 
@@ -47,15 +65,26 @@ uv run python scripts/kaggle_run.py run notebooks/01_yambda_diagnostics.ipynb
 | `src/musicbehav/ranker.py` | Candidates, inputs and lists for the ranking model (E08) |
 | `scripts/kaggle_run.py` | Uploads `src/musicbehav` as a fingerprinted private Kaggle dataset and executes notebooks remotely |
 | `notebooks/` | Numbered research notebooks with their Kaggle outputs |
-| `docs/article.md` | Draft article for general readers: what skips say, and how smaller artists can be heard more |
-| `EXPERIMENTS.md` | Running log of hypotheses, protocols, results, and conclusions |
+| `EXPERIMENTS.md` | Summary of every experiment, and the standard setup |
+| `docs/experiments/` | The full log: plans, tables, conclusions and limits |
+| `docs/article.md` | Article for general readers |
+| `docs/related_work.md` | How the discovery work compares with earlier studies |
+| `docs/literature_review.md` | Earlier, wider review, written for the project's first direction |
 
-## Dataset
+## Data
 
-`yandex/yambda` (Yandex Music, 2025), about 10 months of logs. E01–E05 use **Yambda-50M** (~47.8M events, 10,000 users). E04b onwards use **Yambda-500M** (~480M events, 100,000 users), with the 50M users left out of confirmatory results. `500m` files have the same layout:
-- `flat/50m/multi_event.parquet` — `uid`, `item_id`, `timestamp` (seconds, in 5-second bins; marks when playback ended), `is_organic`, `played_ratio_pct`, `track_length_seconds`, `event_type` (`listen`, `like`, `unlike`, `dislike`, `undislike`)
-- `artist_item_mapping.parquet` — `artist_id`, `item_id`
-- `embeddings.parquet` — precomputed audio embeddings (used in Phase 2+ via filtered track subset)
+[Yambda](https://huggingface.co/datasets/yandex/yambda) (Yandex Music, 2025): about ten months of anonymised listening. It comes in three sizes, and each part of the project uses a different one:
+
+| Sample | Users | Used for |
+|---|---|---|
+| Yambda-50M | 10,000 | First look, controlled comparisons and audits (E01–E05) |
+| Yambda-500M | 100,000 | Skip penalties (E04b–E07), and E08's first counts and baseline models |
+| Yambda-5B | 1 million | Training, validating and testing on other listeners in E08 |
+
+Files used:
+- `flat/<size>/multi_event.parquet`: `uid`, `item_id`, `timestamp` (seconds, in 5-second steps; marks when playback ended), `is_organic`, `played_ratio_pct`, `track_length_seconds`, `event_type` (`listen`, `like`, `unlike`, `dislike`, `undislike`)
+- `artist_item_mapping.parquet`: `artist_id`, `item_id`
+- `embeddings.parquet`: audio embeddings
 
 ## Licence
 

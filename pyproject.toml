@@ -1,7 +1,7 @@
 [project]
 name = "music_research"
 version = "0.1.0"
-description = "Music-specific behavioral modeling: skip disentanglement, satiation, and rediscovery"
+description = "What skips say about the music people come to love, and how smaller artists can be heard more"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
