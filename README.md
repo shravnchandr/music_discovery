@@ -20,6 +20,8 @@ Part of that second figure is a choice: the model gives smaller artists a fixed 
 | Model, no boost | 15.9% (+42%) | 6.7% (+58%) |
 | **Model, with boost** | **15.4% (+38%)** | **10.6% (2.5 times)** |
 
+In a later, exploratory check on other listeners, I compared the model with simple mixes that also save places for smaller artists. It still found roughly 40% to 90% more by smaller artists, depending on the mix, and about half as much again overall.
+
 ![Share of loved discoveries found in a list of 20 artists, for all artists and for smaller artists. The new model finds 15.4% and 10.6%; the simple mix finds 11.2% and 4.2%.](docs/final_test.svg)
 
 - **Artists people skipped are good candidates.** Simply showing the artists a listener had recently sampled, but never finished a song by, matched the best standard model in an early comparison.

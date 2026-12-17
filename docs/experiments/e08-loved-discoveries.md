@@ -705,3 +705,36 @@ All four findings hold. Skip details help smaller artists about half as much as 
 ### Limits
 - Exploratory: the question came after the results, and these users have been used in steps 3 to 6. The bonus of 1 was chosen after seeing all validation users, which slightly favours the model.
 - It shows nothing new about the final-test users.
+
+### E08 Step 8 Results (`notebooks/24_e08_fairer_mix.ipynb`) — **EXPLORATORY: THE LEAD IS NOT ONLY THE BONUS, BUT IT IS SMALLER AGAINST A MIX THAT ALSO FAVOURS SMALLER ARTISTS**
+
+**Run:** code `633744b32e98`, 29 minutes, no errors. The old mix matched step 6's saved lists on every loved discovery, and the model's figures were reproduced.
+
+| Recall@20, second half [95% CI] | All | Smaller | Under 100 | First meetings, smaller | Places for smaller |
+|---|---|---|---|---|---|
+| Old mix (10 sampled) | 12.04% [11.79, 12.32] | 4.59% [4.33, 4.87] | 3.34% | 0.16% | 17% |
+| **Same places:** 5 sampled, 4 smaller by ALS | 11.43% [11.18, 11.70] | 5.36% [5.06, 5.65] | 2.60% | 1.79% | 28% |
+| **Best for smaller:** 5 sampled, 15 smaller by ALS | 6.43% [6.22, 6.64] | 8.80% [8.45, 9.15] | 2.62% | **4.79%** | 83% |
+| Ranking model, no bonus | **17.41%** [17.11, 17.74] | 5.97% [5.67, 6.27] | 3.51% | 1.89% | 10% (step 6) |
+| **Ranking model, bonus 1** | 16.90% [16.62, 17.22] | **10.03%** [9.65, 10.43] | **4.79%** | 4.14% | 30% (step 6, first half) |
+
+**1. Same places: the model is ahead on both.** +87.2% [+79.0, +96.3] for smaller artists and +47.8% [+45.0, +50.7] for all artists. On these users its lead over the old mix for smaller artists is +118.7%, so a fairer opponent takes away part of it, not most.
+
+**This opponent is on the weak side.** Two better mixes fell just outside the logged range of 27–33%. These are first-half figures, read after the run and without intervals (the model: 9.81% smaller, 16.89% all):
+
+| Mix | Places for smaller | Smaller | Model's lead, smaller | All | Model's lead, all |
+|---|---|---|---|---|---|
+| 15 sampled, 2 smaller by ALS | 34% | 6.73% | +46% | 10.50% | +61% |
+| 10 sampled, 4 smaller by ALS | 36% | 6.90% | +42% | 10.97% | +54% |
+
+**So the fair figure for smaller artists is a range, roughly 40% to 90% more,** and not the logged comparison alone.
+
+**2. Best for smaller artists: the model still finds slightly more.** +14.0% [+9.6, +18.7], while that mix finds far fewer overall (the model's lead for all artists is +162.9%). **The mix wins on one thing:** first meetings with smaller artists, where the model is 13.5% [7.1, 20.0] lower.
+
+**What this shows**
+- The bonus explains part of the lead for smaller artists. Choosing well among candidates explains a good part of the rest.
+- **The model without its bonus** beats the *same places* mix by +11.4% [+5.8, +17.2] for smaller artists while giving them far fewer places. It may not beat the two stronger mixes: on the first half it scored 5.88%, below both.
+- **Reserving places is a useful simple step.** Moving from the old mix to 10 sampled and 4 smaller artists raised Recall for smaller artists from 4.93% to 6.90% on the first half, and lowered it for all artists from 12.11% to 10.97%.
+- Artist ALS was a better source of smaller artists than Artist KNN at 20 places in nearly every mix.
+
+**Limits:** exploratory, on validation users already used in steps 3 to 6. The final test's 2.5 times is unchanged, but it compares against a mix with no preference for smaller artists, and should be quoted with that.

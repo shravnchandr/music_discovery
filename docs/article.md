@@ -68,6 +68,8 @@ This is the share of their loved discoveries that appeared in a list of 20 artis
 
 The second number owes a lot to the boost, which the simple mix didn't have. Without it, the model still found more of both: 42% more overall, and 58% more by smaller artists.
 
+I also checked, on an earlier group of listeners, what happens if the simple mix saves places for smaller artists too. The model still found roughly 40% to 90% more by smaller artists, depending on the mix. That check came after I had seen the results, so treat it as a rough guide.
+
 The standard model's 0.6% stands out. It finds plenty of music people love, but almost none of it by smaller artists. If you judge a recommender only by its overall score, you may never notice.
 
 **And skips mattered.** I compared versions of the model, without the boost, that knew different things:
