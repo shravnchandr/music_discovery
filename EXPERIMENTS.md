@@ -11,7 +11,7 @@ This page has a summary of each result and the standard setup. The full entries,
 | [E07](docs/experiments/e07-why-penalties-did-not-help.md) | Why the penalties didn't help |
 | [E08](docs/experiments/e08-loved-discoveries.md) | Loved discoveries and smaller artists, up to the final test |
 
-The log was one file until December 2026, so notebooks, code and older commits that mention an entry in `EXPERIMENTS.md` mean the entry of the same name in these files. The entries were moved without changes.
+The log was one file until December 2026, so notebooks, code and older commits that mention an entry in `EXPERIMENTS.md` mean the entry of the same name in these files. The entries were moved without changes, apart from the commit codes below.
 
 ## Results at a glance
 
@@ -54,3 +54,18 @@ E06b, and E07's Q3 and Q4, were planned but not run. The users set aside for the
 - **Warm-up & skew:** 43.8% of users start after day 30 and 30.3% after day 100. From E02 onward, all observation windows enforce a **per-user** 30-day warm-up (`timestamp >= user_first_ts + 30d`) plus a uniform 30-day forward lookahead (`timestamp <= ts_max - 30d`), and `prior_completions == 0` is termed **"unseen in log"** rather than "novel".
 - **User concentration & `is_organic`:** Top 10% of users produce 35.8% of listens; 42.6% of users emit zero dislikes and top 10% produce 81.2% of all dislikes. `is_organic = 0` covers personalised feed and personalised playlists only (editorial charts and non-personalised surfaces count as `is_organic = 1`).
 - **Uncertainty:** Report **both** event-pooled ratio-of-means (user-clustered bootstrap 95% CI) and **equal-weight per-user / paired within-user** bootstrap 95% CIs (`paired_user_ci`), 1,000 resamples. Primary future outcome is **30-day organic return** (`future_organic_complete`) to avoid recommender self-return bias.
+
+## Commit codes in older notebooks
+
+The commit codes changed in December 2026, when an email address was removed from the history before publishing. Dates, files and messages stayed the same. The log uses the new codes. Notebooks 06 to 10 and a comment in `skip_models.py` keep the old ones, as they were when the notebooks ran:
+
+| Old | New |
+|---|---|
+| `2058842` | `9a4d45d` |
+| `3a5d076` | `4f1928c` |
+| `4972f38` | `2d5dff7` |
+| `4c921e0` | `443d51f` |
+| `7fbc969` | `6e39035` |
+| `a663839` | `02ac855` |
+| `ad7e189` | `c5adce6` |
+| `e57b27c` | `c477799` |

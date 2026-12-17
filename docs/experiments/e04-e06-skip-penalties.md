@@ -4,7 +4,7 @@
 
 ## E04 · Phase 2 Temporal Benchmark & Classic Baselines (`04_temporal_benchmark.ipynb`) — **PRE-REGISTERED (AMENDED BEFORE RESULTS)**
 
-> **Protocol note:** The protocol below is copied verbatim from commit `a663839`, written before any E04 results. Its references to "E05" mean the skip-aware modelling experiment, since renamed E06.
+> **Protocol note:** The protocol below is copied verbatim from commit `02ac855`, written before any E04 results. Its references to "E05" mean the skip-aware modelling experiment, since renamed E06.
 
 **Goal:** Establish a leak-free, high-power temporal evaluation benchmark on full Yambda-50M and lock in tuned completion-only baselines (`>=50%`) that E05's behavioral skip-aware models must beat.
 
@@ -127,7 +127,7 @@
 
 ## E06 · Behavioral Skip-Aware Modeling on Yambda-50M — **PRE-REGISTERED (FINALIZED PRIOR TO E04/E06 RESULTS)**
 
-> **ID note:** This experiment was first pre-registered as "E05" (commit `3b4e571`). It was renamed E06 when the cheap C1/I1 gate checks were run first as E05, and its pre-registration was expanded after the E05 gate results and the literature review, before any E04 or E06 results existed.
+> **ID note:** This experiment was first pre-registered as "E05" (commit `4e86509`). It was renamed E06 when the cheap C1/I1 gate checks were run first as E05, and its pre-registration was expanded after the E05 gate results and the literature review, before any E04 or E06 results existed.
 
 **Research question (testing E02–E03 survivors against full 3-tier comparators):** Does incorporating disentangled skip signals—using exhaustive, non-overlapping interaction buckets (`0%` zero-dwell; `1–49%` split into **`<5s`**, **`5–15s`**, **`>=15s`**; and `>=50%` completions) weighted by **familiarity** and **source (`is_organic`)**—improve **Track A (Never-Completed Organic Discovery) Recall@20 & NDCG@20** over:
 
@@ -290,7 +290,7 @@ E04's 50M settings and 28-day popularity bar do **not** carry over, and E04b's m
 
 ## E06a · Pre-Registration Operational Amendment (Pinned Prior to Any E06a Code or Run)
 
-> **Purpose:** Closes all operational degrees of freedom left open by E06a's high-level pre-registration (`a663839`, `3a5d076`, `4972f38`) before writing `skip_models.py` or launching validation Notebook 08.
+> **Purpose:** Closes all operational degrees of freedom left open by E06a's high-level pre-registration (`02ac855`, `4f1928c`, `2d5dff7`) before writing `skip_models.py` or launching validation Notebook 08.
 
 1. **Locked Tier 1 backbones from E04b (`min_users = 5`):**
    - `ItemKNN`: `k = 100`, `weighting = log`, `hl = 1d`, deterministic column-index tie-breaking.
