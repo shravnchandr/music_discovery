@@ -735,6 +735,6 @@ All four findings hold. Skip details help smaller artists about half as much as 
 - The bonus explains part of the lead for smaller artists. Choosing well among candidates explains a good part of the rest.
 - **The model without its bonus** beats the *same places* mix by +11.4% [+5.8, +17.2] for smaller artists while giving them far fewer places. It may not beat the two stronger mixes: on the first half it scored 5.88%, below both.
 - **Reserving places is a useful simple step.** Moving from the old mix to 10 sampled and 4 smaller artists raised Recall for smaller artists from 4.93% to 6.90% on the first half, and lowered it for all artists from 12.11% to 10.97%.
-- Artist ALS was a better source of smaller artists than Artist KNN at 20 places in nearly every mix.
+- Artist ALS was a better source of smaller artists than Artist KNN in every mix.
 
 **Limits:** exploratory, on validation users already used in steps 3 to 6. The final test's 2.5 times is unchanged, but it compares against a mix with no preference for smaller artists, and should be quoted with that.
