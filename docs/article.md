@@ -77,9 +77,11 @@ The details help choose who deserves a second chance. They don't help with artis
 
 - **It looks back at what people did.** It doesn't prove that showing these lists would lead to more loved discoveries. Only a live test could.
 - **People's choices were shaped by Yandex's own recommender,** which I did not compare against.
-- **It is one service, over about ten months.** Other places and platforms may differ.
+- **It is one service, over about ten months.** Other places and platforms may differ. I looked for a second public music log to check this on. It would need the same listeners over several months, with artists, times and skips. I didn't find one I could use.
 - **"Smaller" means smaller in this data,** not a measure of how well known someone is.
 - **I can't say why anyone skipped.** Taste, mood and a busy moment all look the same in a log.
+
+**If you have listening logs from another service, I'd love to see this tested there.** You wouldn't need to share any data: the test could run on your side, and the overall results would be enough. The plan to follow is written down in the notes below. I'd want to know the answer whichever way it goes.
 
 ## If You Build Music Recommenders
 
@@ -98,5 +100,6 @@ Go back to someone you skipped. Most won't be for you, but one of them might be 
 
 - **Data:** [Yambda-5B](https://huggingface.co/datasets/yandex/yambda), an open, anonymised dataset from Yandex Music (Ploshkin et al., 2025, [arXiv:2505.22238](https://arxiv.org/abs/2505.22238)).
 - **Method:** the plan for the final test was written down before it ran, and it ran once. The table shows Recall@20, averaged over listeners. The 95% interval for the 38% gain is 36.4% to 39.3%; for smaller artists it is 146% to 160% more.
+- **To repeat the test elsewhere:** follow the plan for E08 step 7 in [EXPERIMENTS.md](../EXPERIMENTS.md). It needs a listener ID, artist, time, how much of each song was played, and whether the listener chose it. A simple skipped-or-not flag would cover part of it.
 - **The boost for smaller artists** was chosen from earlier tests on other listeners.
 - **Everything, including what failed,** is in [EXPERIMENTS.md](../EXPERIMENTS.md). Main sources: E07 for what a skip says, E08 steps 1 to 7 for discovery.
