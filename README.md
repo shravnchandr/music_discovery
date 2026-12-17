@@ -47,6 +47,7 @@ uv run python scripts/kaggle_run.py run notebooks/01_yambda_diagnostics.ipynb
 | `src/musicbehav/ranker.py` | Candidates, inputs and lists for the ranking model (E08) |
 | `scripts/kaggle_run.py` | Uploads `src/musicbehav` as a fingerprinted private Kaggle dataset and executes notebooks remotely |
 | `notebooks/` | Numbered research notebooks with their Kaggle outputs |
+| `docs/article.md` | Draft article for general readers: what skips say, and how smaller artists can be heard more |
 | `EXPERIMENTS.md` | Running log of hypotheses, protocols, results, and conclusions |
 
 ## Dataset
