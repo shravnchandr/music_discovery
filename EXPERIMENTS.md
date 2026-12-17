@@ -1655,3 +1655,51 @@ Four versions have the same settings and differ only in what they know:
 A bonus of 1 loses 3.1% [2.5, 3.8] for all artists against 0.25, and gains 43.2% [39.5, 46.9] for smaller ones. **This step's selection rule also departed from step 1's**, which says that if several models qualify, the one that does most for smaller artists is chosen. Step 6 chose the best for all artists instead, and that difference was not pointed out when its plan was written. The bonus for the final test has to be settled in that test's plan, before it runs.
 
 **Next:** the plan for the one final test, on the 540,054 untouched users.
+
+## E08 Step 7 · The Final Test — **PRE-REGISTERED (Written Before Its Run)**
+
+**How it serves the north star:** it asks, once and on listeners and a date nothing has used, whether the ranking model helps people find music they love while smaller artists are heard more.
+
+### Setup (Notebook 23)
+| Part | Users | Date | Outcomes |
+|---|---|---|---|
+| Learn | All 359,946 validation users | 18,396,800 | End exactly where the test date begins |
+| **Test** | **540,054 final-test users**, set aside in step 2 | **22,198,400** | The last 44 days of the log |
+
+- **Same method as step 6:** candidates, inputs, model settings, seeds and training rows are unchanged. The model is trained again, at the later date and on both halves of validation users.
+- **Everything known at the test date is rebuilt** from the 500M users' plays before it. Their later plays are removed before anything is fitted.
+- **Scored:** every final-test user with at least 30 days of history and at least one loved discovery. Recall@20, averaged over users, with 95% intervals from resampling users.
+
+### One Change From Step 6: the Bonus Is 1, Not 0.25
+**It was picked from step 6's validation results**, after seeing how each bonus trades all artists against smaller ones. Final-test users played no part.
+- **Why not 0.25:** it gives smaller artists 14% of places, less than the mix's 17%, and may leave artists under 100 listeners behind sampled artists.
+- **Why 1:** in validation it lost 3.1% for all artists and gained 43.2% for smaller ones. Smaller artists got 30% of places, about their 29% share of loved discoveries in step 1.
+- **Why not 2:** it lost 18% for all artists and fell behind the mix on second chances. Step 1's rule, "the one that does most for smaller artists", would lean this way; **1 is a deliberate compromise between the two goals, and a choice of values.**
+
+### Decision 1: Does the Ranking Model Win?
+Yes only if it passes everything, the rule fixed in steps 3 and 3b:
+1. **All artists:** better than the mix of 10 sampled artists and 10 from Artist ALS, with the 95% interval above zero.
+2. **Smaller artists:** the relative 95% interval rules out a drop larger than 10%, and does not lie entirely below zero, against **both** the mix and sampled artists.
+
+### Decision 2: Do Skips Help? (No Bonus)
+The four versions and rules of step 6, to check whether its findings hold for new listeners at a new date:
+- **2a. How an artist was skipped, beyond when:** full beats *dates only* by at least 2% for all artists with the interval above zero, **and** beats *shuffled details* with the interval above zero.
+- **2b. Knowing what was skipped, in total:** full beats *no skips* by at least 2% with the interval above zero.
+
+### Reported, Without a Verdict
+- **How alike the lists are:** how many different artists are shown, and the share of places held by the 100 most shown (validation: 50% with a bonus of 0.25, 20% for the mix).
+- **Artists under 100 listeners,** against sampled artists and the mix.
+- First meetings and second chances, separately and for smaller artists.
+- Popular artists, Artist ALS alone, and the bonus of 0.25.
+- The share of loved discoveries among the candidates.
+
+### One Look
+- **The test runs once, and no setting changes after it,** whatever the result. A failure is logged as a failure.
+- Nothing about how well any list does is printed until every list is built and saved. An error in the analysis can then be fixed without running the test again.
+- If the run stops for a technical reason before that point, it may be restarted with the same method, and the log will say so.
+
+### Limits
+- One platform, and one 44-day period. The test says nothing about other services or years.
+- The log shows what people did under Yandex's own recommender. Being shown these lists could lead to different choices; only a live test could tell.
+- "Smaller" is relative to this sample, not a measure of real-world fame.
+- Artist ALS is fitted with one seed; the ranking model averages 3.
