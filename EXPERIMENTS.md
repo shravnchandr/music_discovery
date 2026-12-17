@@ -1703,3 +1703,50 @@ The four versions and rules of step 6, to check whether its findings hold for ne
 - The log shows what people did under Yandex's own recommender. Being shown these lists could lead to different choices; only a live test could tell.
 - "Smaller" is relative to this sample, not a measure of real-world fame.
 - Artist ALS is fitted with one seed; the ranking model averages 3.
+
+### E08 Step 7 Results (`notebooks/23_e08_final_test.ipynb`) — **THE RANKING MODEL WINS: 38% MORE LOVED DISCOVERIES THAN THE MIX, AND 2.5 TIMES AS MANY BY SMALLER ARTISTS**
+
+**Run:** code `633744b32e98`, 110 minutes, one run, no errors, nothing changed afterwards. Training data matched notebooks 18–22 exactly. **Tested on 140,891 users with 513,962 loved discoveries**, out of 438,955 with enough history. Smaller = under 798 listeners at the test date.
+
+| Recall@20 [95% CI] | All | Smaller | Under 100 | First meetings | Second chances |
+|---|---|---|---|---|---|
+| Popular artists | 6.11% [6.01, 6.21] | 0.00% | 0.00% | 4.63% | 11.07% |
+| Sampled artists | 8.09% [7.98, 8.22] | 5.11% [4.98, 5.26] | 3.58% | 0.44% | 36.50% |
+| Artist ALS | 9.72% [9.60, 9.84] | 0.64% [0.59, 0.69] | 0.01% | 6.52% | 21.78% |
+| Mix (the bar) | 11.19% [11.06, 11.32] | 4.20% [4.08, 4.33] | 2.82% | 4.02% | **37.72%** |
+| **Ranking model, bonus 1** | **15.43%** [15.28, 15.58] | **10.61%** [10.41, 10.83] | **4.37%** | **9.50%** | 35.49% |
+| Bonus 0.25 (described only) | 15.99% [15.84, 16.13] | 7.69% [7.52, 7.87] | 3.48% | 9.84% | 36.87% |
+
+**Decision 1: the ranking model wins.**
+- **All artists:** +4.24pp [+4.11, +4.38] over the mix, +37.9% [+36.4, +39.3].
+- **Smaller artists:** +152.8% [+146.0, +159.5] over the mix and +107.5% [+102.7, +112.9] over sampled artists.
+
+**Decision 2a: how an artist was skipped helps, beyond when.** Full beats *dates only* by +6.3% [+5.7, +6.8] and *shuffled details* by +5.8% [+5.2, +6.3]. As in step 6, the gain is in second chances (+11.2% [+10.3, +12.0]); first meetings do not change (+0.4% [−0.1, +0.9]).
+
+**Decision 2b: knowing what was skipped helps in total.** Full beats *no skips* by +21.0% [+20.0, +21.8], and by +72.8% [+68.6, +77.3] for smaller artists. First meetings are 6.8% [6.1, 7.5] lower, because second chances take some of the places.
+
+**How validation compares**
+
+| | Step 6 (validation) | Final test |
+|---|---|---|
+| Ranking model, bonus 1, against the mix | +40.4% | +37.9% |
+| Smaller artists, against sampled artists | +67.8% | +107.5% |
+| How it was skipped, against dates only | +7.4% | +6.3% |
+| The same, smaller artists | +34.5% | +17.3% |
+| Skips in total | +20.4% | +21.0% |
+
+All four findings hold. Skip details help smaller artists about half as much as validation suggested.
+
+**Reported without a verdict**
+- **Second chances are slightly worse than the mix:** −5.9% [−6.8, −5.0]. The mix always gives sampled artists 10 places; the model uses some of them for first meetings, where it finds 2.4 times as many.
+- **Artists under 100 listeners:** +22.2% [+17.5, +27.7] over sampled artists and +55.2% over the mix. Still low: 4.37%, and only 25.2% of these discoveries are among the candidates.
+- **Lists are more alike than the mix's:** the 100 most shown artists take 39% of places, against 20% (45% with a bonus of 0.25). 40,213 different artists are shown, against 44,773.
+- **Smaller artists get 34% of places,** against 18% in the mix. They make up 33% of loved discoveries.
+- The bonus of 1 costs 3.5% [3.1, 3.9] for all artists against 0.25 and gains 38.0% [36.4, 39.6] for smaller ones, close to what validation suggested.
+- The candidates hold 70.4% of loved discoveries.
+
+**What can be claimed:** on one platform, for new listeners in a later period, a ranking model that uses several sources and knows how artists were skipped finds more new artists people come back to by choice than simple methods do, and smaller artists gain most.
+
+**What cannot:** that showing these lists would cause more discoveries (only a live test could tell), that it beats Yandex's own recommender (not compared), or that it holds on other services.
+
+**The final-test users are now used.** Any later idea needs other data for a fresh test.
