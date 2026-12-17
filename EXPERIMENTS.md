@@ -37,7 +37,8 @@ The log was one file until December 2026, so notebooks, code and older commits t
 | E08 step 4 · Artist-level models | 20 | Small gain, for bigger artists only | Pre-registered |
 | E08 step 5 · Audio | 21 | Asking for smaller artists more than doubles how many are in reach; audio does not pass | Pre-registered |
 | E08 step 6 · Ranking model | 22 | 45% more loved discoveries than the mix, in validation | Pre-registered |
-| **E08 step 7 · Final test** | 23 | **38% more than the mix, and 2.5 times as many by smaller artists.** Knowing how an artist was skipped helps | **Pre-registered, run once** |
+| **E08 step 7 · Final test** | 23 | **38% more than the mix, and 2.5 times as many by smaller artists** (58% more without the model's boost for them). Knowing how an artist was skipped helps | **Pre-registered, run once** |
+| E08 step 8 · A fairer mix | 24 | Planned: does the lead hold against a mix that also favours smaller artists? | Exploratory |
 
 E06b, and E07's Q3 and Q4, were planned but not run. The users set aside for the final test have now been used, so any later idea needs other data for a fresh test.
 

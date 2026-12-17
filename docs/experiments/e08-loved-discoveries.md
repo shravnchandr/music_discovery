@@ -677,3 +677,31 @@ All four findings hold. Skip details help smaller artists about half as much as 
 **What cannot:** that showing these lists would cause more discoveries (only a live test could tell), that it beats Yandex's own recommender (not compared), or that it holds on other services.
 
 **The final-test users are now used.** Any later idea needs other data for a fresh test.
+
+---
+
+## E08 Step 8 · Is the Lead for Smaller Artists More Than the Boost? — **EXPLORATORY** (Written Before Its Run, but After Seeing Steps 6 and 7)
+
+**Why.** In the final test the ranking model gave smaller artists a fixed bonus, and the mix had no preference for them. So the 2.5 times compares a list built to favour smaller artists with one that was not. Without the bonus the model found 58% more by smaller artists (6.65% against 4.20%). A fairer opponent is a simple mix that also favours them.
+
+**This serves the north star** by showing how much the model adds over the simplest way to give smaller artists more places. If a simple mix does as well, that is the better advice.
+
+### Setup (Notebook 24)
+- **Users:** step 6's validation users and date. The mix is **chosen on the first half and judged on the second**, as in step 6. The final-test users are not used.
+- **Mixes:** the first *s* places go to the latest sampled artists, the next *q* to a model asked only for smaller artists, and the rest to Artist ALS over all artists. *s* is 0, 5, 10 or 15 and *q* is 0, 2, 4, 6, 8, 10, 15 or 20, with *s* + *q* at most 20. The smaller-artist model is Artist ALS (7 days), Artist KNN (1 day), or the two in turn. *s* = 10 with *q* = 0 is the old mix.
+- **The ranking model:** bonus of 1, with its lists from step 6 (the saved file of notebook 22's run). Nothing is trained again.
+
+### The Two Comparisons
+1. **Same places (the main one).** In step 6, 30% of the model's places went to smaller artists on the first half. Of the mixes that give them 27–33%, take the one with the highest Recall for smaller artists on the first half. If none is in that range, take the nearest.
+2. **Best for smaller artists.** The mix with the highest Recall for smaller artists on the first half, whatever it costs elsewhere.
+
+**How it will be read,** on the second half with 95% intervals:
+- If the model beats the *same places* mix for smaller artists **and** for all artists, its lead is not only the bonus. The size of that lead is the fair figure to quote next to the 2.5 times.
+- If it does not beat it for smaller artists, the 2.5 times comes from favouring them, and the README and article must say so.
+- If the second mix finds more by smaller artists than the model, report that with what it costs for all artists.
+
+**Expected:** reserved places close part of the gap, and the model still leads on both.
+
+### Limits
+- Exploratory: the question came after the results, and these users have been used in steps 3 to 6. The bonus of 1 was chosen after seeing all validation users, which slightly favours the model.
+- It shows nothing new about the final-test users.
