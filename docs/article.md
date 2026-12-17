@@ -108,7 +108,7 @@ Go back to someone you skipped. Most won't be for you, but one of them might be 
 
 - **Data:** [Yambda-5B](https://huggingface.co/datasets/yandex/yambda), an open, anonymised dataset from Yandex Music (Ploshkin et al., 2025, [arXiv:2505.22238](https://arxiv.org/abs/2505.22238)).
 - **Method:** the plan for the final test was written down before it ran, and it ran once. The table shows Recall@20, averaged over listeners. The 95% interval for the 38% gain is 36.4% to 39.3%; for smaller artists it is 146% to 160% more.
-- **To repeat the test elsewhere:** follow the plan for E08 step 7 in [EXPERIMENTS.md](../EXPERIMENTS.md). It needs a listener ID, artist, time, how much of each song was played, and whether the listener chose it. A simple skipped-or-not flag would cover part of it.
+- **To repeat the test elsewhere:** follow the plan for E08 step 7 in the [experiment log](experiments/e08-loved-discoveries.md). It needs a listener ID, artist, time, how much of each song was played, and whether the listener chose it. A simple skipped-or-not flag would cover part of it.
 - **The boost for smaller artists** was chosen from earlier tests on other listeners.
 - **Everything, including what failed,** is in [EXPERIMENTS.md](../EXPERIMENTS.md). Main sources: E07 for what a skip says, E08 steps 1 to 7 for discovery.
 - **How this was made:** I did this project with the help of AI tools for the code, analysis and writing, and independent reviews caught several mistakes along the way.
