@@ -12,6 +12,14 @@ The goal is **loved discoveries**: someone chooses a song by an artist they had 
 
 In one final test on 140,891 listeners kept aside from the start, the model found **38% more loved discoveries** than a simple mix of two baselines, and **2.5 times as many by smaller artists**.
 
+Part of that second figure is a choice: the model gives smaller artists a fixed boost, and the simple mix does not. Without the boost, the model still finds more of both:
+
+| Share of loved discoveries found | All artists | Smaller artists |
+|---|---|---|
+| Simple mix | 11.2% | 4.2% |
+| Model, no boost | 15.9% (+42%) | 6.7% (+58%) |
+| **Model, with boost** | **15.4% (+38%)** | **10.6% (2.5 times)** |
+
 ![Share of loved discoveries found in a list of 20 artists, for all artists and for smaller artists. The new model finds 15.4% and 10.6%; the simple mix finds 11.2% and 4.2%.](docs/final_test.svg)
 
 - **Artists people skipped are good candidates.** Simply showing the artists a listener had recently sampled, but never finished a song by, matched the best standard model in an early comparison.

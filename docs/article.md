@@ -61,9 +61,12 @@ This is the share of their loved discoveries that appeared in a list of 20 artis
 | Artists they recently sampled | 8.1% | 5.1% |
 | Standard model (ALS) | 9.7% | 0.6% |
 | Simple mix of the two above | 11.2% | 4.2% |
+| The new model, without the boost | 15.9% | 6.7% |
 | **The new model** | **15.4%** | **10.6%** |
 
 **It found 38% more than the simple mix, and two and a half times as much by smaller artists.**
+
+The second number owes a lot to the boost, which the simple mix didn't have. Without it, the model still found more of both: 42% more overall, and 58% more by smaller artists.
 
 The standard model's 0.6% stands out. It finds plenty of music people love, but almost none of it by smaller artists. If you judge a recommender only by its overall score, you may never notice.
 
