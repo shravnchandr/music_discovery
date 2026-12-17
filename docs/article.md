@@ -2,6 +2,14 @@
 
 *What skipped songs say about the music people come to love, and how smaller artists can be heard more. Draft.*
 
+I've had a lot of downs in my life, and every time, it's music that picks me back up. It connects people, helps them understand other cultures, and brings out the best in them.
+
+I always wanted to learn music, but for lots of reasons I never got the chance. So when I see someone with the talent to make it or perform it, I feel immense joy, respect, and gratitude.
+
+That's why I started this. I want to help people find artists they might never have come across, and explore and experience new music. And I hope that in turn helps those artists believe in their work, and inspires them to keep going.
+
+It starts with something small that we all do.
+
 You're listening to a new playlist. A song by someone you've never heard starts, and 40 seconds in you skip it. Should your music app ever show you that artist again?
 
 It's easy to read a skip as a "no". I spent this project testing that on listening logs from Yandex Music, and the answer changed how I think about skips:
@@ -92,7 +100,7 @@ The details help choose who deserves a second chance. They don't help with artis
 
 ## If You Love Music
 
-Go back to someone you skipped. Most won't be for you, but one of them might be an artist you keep.
+Go back to someone you skipped. Most won't be for you, but one of them might be an artist you keep. And somewhere, that artist gets one more reason to keep going.
 
 ---
 
@@ -103,3 +111,4 @@ Go back to someone you skipped. Most won't be for you, but one of them might be 
 - **To repeat the test elsewhere:** follow the plan for E08 step 7 in [EXPERIMENTS.md](../EXPERIMENTS.md). It needs a listener ID, artist, time, how much of each song was played, and whether the listener chose it. A simple skipped-or-not flag would cover part of it.
 - **The boost for smaller artists** was chosen from earlier tests on other listeners.
 - **Everything, including what failed,** is in [EXPERIMENTS.md](../EXPERIMENTS.md). Main sources: E07 for what a skip says, E08 steps 1 to 7 for discovery.
+- **How this was made:** I did this project with the help of AI tools for the code, analysis and writing, and independent reviews caught several mistakes along the way.
