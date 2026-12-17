@@ -2,7 +2,7 @@
 
 *What skipped songs say about the music people come to love, and how smaller artists can be heard more. Draft.*
 
-I've had a lot of downs in my life, and every time, it's music that picks me back up. It connects people, helps them understand other cultures, and brings out the best in them.
+I've had a lot of downs in my life, and every time, it's music that picks me back up. It connects people, breaks language barriers, helps them understand other cultures, and brings out the best in them.
 
 I always wanted to learn music, but for lots of reasons I never got the chance. So when I see someone with the talent to make it or perform it, I feel immense joy, respect, and gratitude.
 
