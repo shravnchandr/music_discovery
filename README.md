@@ -77,6 +77,7 @@ The executed notebook is saved over the local copy.
 | `src/music_discovery/audio_search.py` | Artists who sound like a listener's recent favourites (E08) |
 | `src/music_discovery/ranker.py` | Candidates, inputs and lists for the ranking model (E08) |
 | `src/music_discovery/new_artists.py` | Hidden artists, and maps from sound to taste (E09) |
+| `src/music_discovery/mixing.py` | New and known artists in one list: one score scale or fixed places (E10) |
 | `scripts/kaggle_run.py` | Uploads `src/music_discovery` as a fingerprinted private Kaggle dataset and executes notebooks remotely |
 | `notebooks/` | Numbered research notebooks with their Kaggle outputs |
 | `EXPERIMENTS.md` | Summary of every experiment, and the standard setup |

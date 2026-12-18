@@ -116,5 +116,5 @@ Go back to someone you skipped. Most won't be for you, but one of them might be 
 - **To repeat the test elsewhere:** follow the plan for E08 step 7 in the [experiment log](experiments/e08-loved-discoveries.md). It needs a listener ID, artist, time, how much of each song was played, and whether the listener chose it. A simple skipped-or-not flag would cover part of it.
 - **Earlier work:** others have shown that a skip isn't always a dislike, and that hearing a song again can help it stick. Some studies also found that treating skips as negatives helps predict the next song. [Related work](related_work.md) explains what this project adds.
 - **The boost for smaller artists** was chosen from earlier tests on other listeners.
-- **Everything, including what failed,** is in [EXPERIMENTS.md](../EXPERIMENTS.md). Main sources: E07 for what a skip says, E08 steps 1 to 7 for discovery.
+- **Everything, including what failed,** is in [EXPERIMENTS.md](../EXPERIMENTS.md). Main sources: E07 for what a skip says, E08 steps 1 to 7 for discovery, and E08 step 8 for the comparison with mixes that give smaller artists a similar share of places.
 - **How this was made:** I did this project with the help of AI tools for the code, analysis and writing, and independent reviews caught several mistakes along the way.
