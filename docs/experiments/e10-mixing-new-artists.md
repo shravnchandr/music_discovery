@@ -57,3 +57,46 @@ A two-tower model with dropped artist IDs. It would only be worth trying if the 
 - One seed for ALS.
 - Embeddings from Yandex; exposure through Yandex's recommender. A loved discovery still needs someone to have been shown the artist.
 - One platform.
+
+### E10 Results (`notebooks/26_e10_mixing_new_artists.ipynb`) — **EXPLORATORY: NEITHER WAY OF MIXING MAKES SOUND FIND REAL NEW ARTISTS; EACH PLACE GIVEN TO THEM COSTS ABOUT 3% OF LOVED DISCOVERIES OF SMALLER ARTISTS**
+
+**Run:** 37 minutes, one run, no errors. 57,287 known smaller artists and **257,701 new ones** (255,838 of them under 5 listeners). 268,508 eligible users, 1.52% with no modelled plays. **37,258 users with 77,957 loved discoveries of smaller artists: 5.5% of new artists, 94.0% of known ones, 0.5% of neither.**
+
+**Checks.** No known top-20 score was at or below zero, so every share could be reached, and every share was hit exactly. One scale spread new places very unevenly. At 2 places, 75.8% of users got none and 9.5% got half or more of their list.
+
+| Recall@20, 37,258 users [95% CI] | Total | Known part | New part |
+|---|---|---|---|
+| Known only | 7.52% [7.29, 7.78] | 7.52% | 0 |
+| Fixed places, 2 | 6.99% [6.76, 7.23] | 6.98% | 0.00% [0.00, 0.01] |
+| **One scale, 2** | **7.32%** [7.10, 7.57] | 7.31% | 0.01% [0.00, 0.01] |
+| Fixed places with raw audio, 2 | 7.00% [6.77, 7.25] | 6.98% | 0.02% [0.01, 0.03] |
+
+**Decision 1: one scale does not clear the bar.** At 2 places it is +0.33pp [+0.26, +0.41], **+4.7% [+3.7, +5.8]**, against the 5% needed. It is higher, not lower, at 1 place (+2.3%) and 4 places (+6.5%). So by the plan, fixed places is the simpler choice. **The whole gain is in the known part** (+0.329pp of +0.331pp); the new part differs by +0.002pp [−0.002, +0.008]. One scale does not match new artists better. It gives their places to listeners whose known options score weakly, where taking known places away costs less.
+
+**Decision 2 (described): giving new artists places costs known discoveries and buys almost nothing.** Fixed places against known only:
+
+| New places | Total | Known part | New part |
+|---|---|---|---|
+| 1 | −3.1% [−3.6, −2.5] | −0.232pp | +0.003pp |
+| 2 | −7.1% [−8.0, −6.3] | −0.536pp | +0.003pp |
+| 4 | −13.9% [−15.0, −12.8] | −1.054pp | +0.010pp |
+
+**Described**
+- **Sound finds almost none of the new artists people came to love.** Over 257,701 artists, 2 places by sound to taste held 0.04% of loved discoveries of artists under 5 listeners. Raw audio held 0.20% [0.09, 0.32]. Both are tiny, and raw audio is again ahead for the smallest artists, as in E09.
+- **Lists of 500:** the same pattern. One scale beats fixed places by +1.2% to +3.7%, all in the known part. New artists' share of loved discoveries reached stays at 0.03–0.19%.
+- **Artist ALS barely reaches artists with 5–99 listeners even when they are known:** 0.09% of their loved discoveries, against 11.23% for 100–722 listeners. The known lists here are only ALS's. E09 found Artist KNN much stronger for 5–99, so "known only" is not the best possible list of known artists.
+
+**What this shows**
+- **E09's open question was the wrong bottleneck.** How new artists are mixed with known ones matters less than the fact that sound alone picks almost none of the right new artists from a quarter of a million. With hidden artists in E09, a pool of 39,186 mostly small artists, sound to taste found 4.25%. Among all real new artists, almost all under 5 listeners, it finds close to nothing.
+- **If new artists get places anyway, one scale costs less than fixed places,** because it puts them where known options are weak. That is a statement about allocation, not about sound.
+- For the north star, giving brand-new artists places through audio alone, on this log, would mean fewer loved discoveries of smaller artists overall, with almost no new ones in return.
+
+**Limits**
+- Exploratory: every listener had been used before.
+- "New" means fewer than 5 completions among the 500M users, not newly released; most are artists almost no one played.
+- Known artists are scored by Artist ALS only.
+- One seed for ALS; the network is averaged over 3.
+- Embeddings from Yandex; exposure through Yandex's recommender.
+- One platform.
+
+**What can be claimed:** on this log, sound alone does not find listeners for artists with almost no plays, however they are mixed in. Each place given to them costs about 3% of loved discoveries of smaller artists. If such places are given anyway, putting new and known artists on one scale loses less than fixed places, because it gives the places to listeners whose known options are weak.

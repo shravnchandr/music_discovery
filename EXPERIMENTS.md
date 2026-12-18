@@ -42,7 +42,7 @@ The log was one file until December 2026, so notebooks, code and older commits t
 | **E08 step 7 · Final test** | 23 | **38% more than the mix, and 2.5 times as many by smaller artists** (58% more without the model's boost for them). Knowing how an artist was skipped helps | **Pre-registered, run once** |
 | E08 step 8 · A fairer mix | 24 | Against mixes that give smaller artists a similar share of places, the model still finds roughly 40–90% more by them | Exploratory |
 | E09 · Brand-new artists | 25 | A small network that learns which sounds each listener likes beats plain audio similarity by 40% for artists with no plays, but finds about a seventh of what listening data does, and nothing extra for artists under 5 listeners | Pre-registered, test artists scored once |
-| E10 · Mixing new artists | 26 | Planned: at the same share of places, does one score scale beat fixed places for artists the models cannot suggest? | Exploratory, planned before the run |
+| E10 · Mixing new artists | 26 | Sound alone finds almost none of the real new artists people came to love, however they are mixed in; each place given to them costs about 3% of loved discoveries of smaller artists. One scale loses less than fixed places (+4.7%, under the 5% bar), only by placing them where known options are weak | Exploratory, planned before the run |
 
 E06b, and E07's Q3 and Q4, were planned but not run. The users set aside for the final test have now been used, so any later idea needs other data for a fresh test.
 
