@@ -2,7 +2,7 @@
 
 Every experiment in this project, including the ones that failed. From E03 on, plans were written here before each run and results were judged against them, except where an entry is marked exploratory.
 
-This page has a summary of each result and the standard setup. The full entries, with plans, tables and limits, are in four files:
+This page has a summary of each result and the standard setup. The full entries, with plans, tables and limits, are in these files:
 
 | File | What it covers |
 |---|---|
@@ -10,6 +10,7 @@ This page has a summary of each result and the standard setup. The full entries,
 | [E04–E06](docs/experiments/e04-e06-skip-penalties.md) | Baselines, audits, and whether penalising skips helps |
 | [E07](docs/experiments/e07-why-penalties-did-not-help.md) | Why the penalties didn't help |
 | [E08](docs/experiments/e08-loved-discoveries.md) | Loved discoveries and smaller artists, up to the final test |
+| [E09](docs/experiments/e09-new-artists.md) | Brand-new artists: finding listeners from sound alone |
 
 The log was one file until December 2026, so notebooks, code and older commits that mention an entry in `EXPERIMENTS.md` mean the entry of the same name in these files. The entries were moved without changes, apart from the commit codes below.
 
@@ -39,6 +40,7 @@ The log was one file until December 2026, so notebooks, code and older commits t
 | E08 step 6 · Ranking model | 22 | 45% more loved discoveries than the mix, in validation | Pre-registered |
 | **E08 step 7 · Final test** | 23 | **38% more than the mix, and 2.5 times as many by smaller artists** (58% more without the model's boost for them). Knowing how an artist was skipped helps | **Pre-registered, run once** |
 | E08 step 8 · A fairer mix | 24 | Against mixes that give smaller artists a similar share of places, the model still finds roughly 40–90% more by them | Exploratory |
+| E09 · Brand-new artists | 25 | Planned: can sound alone find listeners for artists whose plays are hidden? | Pre-registered |
 
 E06b, and E07's Q3 and Q4, were planned but not run. The users set aside for the final test have now been used, so any later idea needs other data for a fresh test.
 
