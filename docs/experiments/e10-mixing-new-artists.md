@@ -83,7 +83,7 @@ A two-tower model with dropped artist IDs. It would only be worth trying if the 
 
 **Described**
 - **Sound finds almost none of the new artists people came to love.** Over 257,701 artists, 2 places by sound to taste held 0.04% of loved discoveries of artists under 5 listeners. Raw audio held 0.20% [0.09, 0.32]. Both are tiny, and raw audio is again ahead for the smallest artists, as in E09.
-- **Lists of 500:** the same pattern. One scale beats fixed places by +1.2% to +3.7%, all in the known part. New artists' share of loved discoveries reached stays at 0.03–0.19%.
+- **Lists of 500:** the same pattern. One scale beats fixed places by +1.2% to +3.7%, all in the known part. New artists' share of loved discoveries reached stays at 0.03–0.19%, and one scale reaches slightly fewer of them than fixed places (0.11% against 0.15% at 100 places).
 - **Artist ALS barely reaches artists with 5–99 listeners even when they are known:** 0.09% of their loved discoveries, against 11.23% for 100–722 listeners. The known lists here are only ALS's. E09 found Artist KNN much stronger for 5–99, so "known only" is not the best possible list of known artists.
 
 **What this shows**
