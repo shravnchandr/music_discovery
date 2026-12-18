@@ -17,7 +17,7 @@
 - **What this adds, if it works:** an artist-level holdout on a public log, judged by loved discoveries and reported by artist size. The method itself is not new.
 
 ### Setup (Notebook 25)
-- **Listeners:** the fresh Yambda-5B validation users and validation date of steps 3 to 8, and their loved discoveries in the following window (step 1's definition). The final-test users are not used. These listeners have been used before; what is new is the set of artists.
+- **Listeners:** the fresh Yambda-5B validation users and validation date of E08 steps 3 to 6 and 8 (step 7 used the final-test users), and their loved discoveries in the following window (step 1's definition). The final-test users are not used. These listeners have been used before; what is new is the set of artists.
 - **Models are fitted on the 500M users**, as in E08, with the E04b/E08 settings: Artist ALS (128 factors, 7-day half-life) and Artist KNN (1-day half-life). Fresh users are folded in from their own plays before the date.
 - **Which artists are hidden.** Eligible: smaller artists at the validation date (under 723 listeners among the 500M users) with at least one track that has an audio embedding and was logged before the date. A hash of the artist ID with a fixed seed puts **25%** of them in the hidden set, regardless of what happened to them later. A second hash splits the hidden set in two halves: **tuning artists** and **test artists**. Test artists are scored once, after every choice is fixed.
 - **Sizes (for reporting only, not as model input):** under 5 listeners, 5–99, and 100–722, among the 500M users in the 28 days before the date.
