@@ -39,6 +39,8 @@ In a later, exploratory check on other listeners, I compared the model with simp
 
 The project began with a different question: what does a skip mean, and how does repeat listening change over time? Skipped songs were returned to less often than finished ones, so the obvious step was to penalise them. That failed. Looking into why showed that skipped songs do better than similar songs the listener has never heard, and that led to the discovery work.
 
+A later follow-up asked whether an artist's sound alone could find listeners before anyone has played them. It helped a little, but found about a seventh of what listening data finds, and nothing extra for the very newest artists ([E09](docs/experiments/e09-new-artists.md)).
+
 The earlier code and notebooks are kept because the result builds on them. **[EXPERIMENTS.md](EXPERIMENTS.md) summarises every experiment, including the ones that failed.** [Related work](docs/related_work.md) covers what others had already shown.
 
 ## Running it
@@ -74,6 +76,7 @@ The executed notebook is saved over the local copy.
 | `src/musicbehav/artist_lists.py` | Lists of 20 new artists: simple baselines, fallback, places for smaller artists, hits (E08) |
 | `src/musicbehav/audio_search.py` | Artists who sound like a listener's recent favourites (E08) |
 | `src/musicbehav/ranker.py` | Candidates, inputs and lists for the ranking model (E08) |
+| `src/musicbehav/new_artists.py` | Hidden artists, and maps from sound to taste (E09) |
 | `scripts/kaggle_run.py` | Uploads `src/musicbehav` as a fingerprinted private Kaggle dataset and executes notebooks remotely |
 | `notebooks/` | Numbered research notebooks with their Kaggle outputs |
 | `EXPERIMENTS.md` | Summary of every experiment, and the standard setup |
