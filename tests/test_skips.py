@@ -2,7 +2,7 @@ import numpy as np
 import polars as pl
 import pytest
 
-from musicbehav import data, evaluate, skips
+from music_discovery import data, evaluate, skips
 
 
 def test_verify_timestamps_seconds():

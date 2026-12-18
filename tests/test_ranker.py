@@ -2,7 +2,7 @@ import numpy as np
 import polars as pl
 import pytest
 
-from musicbehav import artist_lists, audio_search, data, discovery, fresh, gpu_models, models, ranker
+from music_discovery import artist_lists, audio_search, data, discovery, fresh, gpu_models, models, ranker
 
 DAY = 86400
 T0 = 110 * DAY

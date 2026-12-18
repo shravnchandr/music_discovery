@@ -1,5 +1,5 @@
 [project]
-name = "music_research"
+name = "music-discovery"
 version = "0.1.0"
 description = "What skips say about the music people come to love, and how smaller artists can be heard more"
 readme = "README.md"
@@ -31,4 +31,4 @@ dev = [
 ]
 
 [tool.uv.build-backend]
-module-name = "musicbehav"
+module-name = "music_discovery"

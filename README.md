@@ -64,20 +64,20 @@ The executed notebook is saved over the local copy.
 
 | Path | What it is |
 |---|---|
-| `src/musicbehav/data.py` | Yambda loader (Hugging Face / local cache) + deterministic synthetic generator for unit/smoke tests |
-| `src/musicbehav/skips.py` | Sessionization, prior-history enrichment, skip and familiarity buckets, future outcomes, and repeat-satiation trajectories |
-| `src/musicbehav/evaluate.py` | User-clustered and paired bootstrap CIs |
-| `src/musicbehav/benchmark.py`, `models.py`, `gpu_models.py` | Temporal splits, ranking metrics, ItemKNN and ALS |
-| `src/musicbehav/skip_models.py`, `provenance.py` | Skip penalties, candidate pools and provenance audits (E05–E06) |
-| `src/musicbehav/returns.py`, `metric_test.py` | E07 replication and within-user AUC test |
-| `src/musicbehav/matching.py`, `outcomes.py` | Matching skipped tracks to never-heard ones, and comparing what happened to them later (E07 Q2) |
-| `src/musicbehav/discovery.py` | Loved discoveries, artist size and what a model could reach (E08) |
-| `src/musicbehav/fresh.py` | Fresh Yambda-5B users: the fixed validation/final split and their play histories (E08) |
-| `src/musicbehav/artist_lists.py` | Lists of 20 new artists: simple baselines, fallback, places for smaller artists, hits (E08) |
-| `src/musicbehav/audio_search.py` | Artists who sound like a listener's recent favourites (E08) |
-| `src/musicbehav/ranker.py` | Candidates, inputs and lists for the ranking model (E08) |
-| `src/musicbehav/new_artists.py` | Hidden artists, and maps from sound to taste (E09) |
-| `scripts/kaggle_run.py` | Uploads `src/musicbehav` as a fingerprinted private Kaggle dataset and executes notebooks remotely |
+| `src/music_discovery/data.py` | Yambda loader (Hugging Face / local cache) + deterministic synthetic generator for unit/smoke tests |
+| `src/music_discovery/skips.py` | Sessionization, prior-history enrichment, skip and familiarity buckets, future outcomes, and repeat-satiation trajectories |
+| `src/music_discovery/evaluate.py` | User-clustered and paired bootstrap CIs |
+| `src/music_discovery/benchmark.py`, `models.py`, `gpu_models.py` | Temporal splits, ranking metrics, ItemKNN and ALS |
+| `src/music_discovery/skip_models.py`, `provenance.py` | Skip penalties, candidate pools and provenance audits (E05–E06) |
+| `src/music_discovery/returns.py`, `metric_test.py` | E07 replication and within-user AUC test |
+| `src/music_discovery/matching.py`, `outcomes.py` | Matching skipped tracks to never-heard ones, and comparing what happened to them later (E07 Q2) |
+| `src/music_discovery/discovery.py` | Loved discoveries, artist size and what a model could reach (E08) |
+| `src/music_discovery/fresh.py` | Fresh Yambda-5B users: the fixed validation/final split and their play histories (E08) |
+| `src/music_discovery/artist_lists.py` | Lists of 20 new artists: simple baselines, fallback, places for smaller artists, hits (E08) |
+| `src/music_discovery/audio_search.py` | Artists who sound like a listener's recent favourites (E08) |
+| `src/music_discovery/ranker.py` | Candidates, inputs and lists for the ranking model (E08) |
+| `src/music_discovery/new_artists.py` | Hidden artists, and maps from sound to taste (E09) |
+| `scripts/kaggle_run.py` | Uploads `src/music_discovery` as a fingerprinted private Kaggle dataset and executes notebooks remotely |
 | `notebooks/` | Numbered research notebooks with their Kaggle outputs |
 | `EXPERIMENTS.md` | Summary of every experiment, and the standard setup |
 | `docs/experiments/` | The full log: plans, tables, conclusions and limits |

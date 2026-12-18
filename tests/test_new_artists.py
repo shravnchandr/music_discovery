@@ -2,7 +2,7 @@ import numpy as np
 import scipy.sparse as sp
 import torch
 
-from musicbehav import fresh, gpu_models, new_artists
+from music_discovery import fresh, gpu_models, new_artists
 
 
 def test_hidden_artists_ignore_outcomes_and_keep_their_share():

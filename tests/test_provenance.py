@@ -1,7 +1,7 @@
 import numpy as np
 import polars as pl
 
-from musicbehav import benchmark, provenance, skips
+from music_discovery import benchmark, provenance, skips
 
 
 def test_audit_track_a_provenance_exact_pools():

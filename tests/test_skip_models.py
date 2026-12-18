@@ -2,7 +2,7 @@ import numpy as np
 import polars as pl
 import scipy.sparse as sp
 
-from musicbehav import benchmark, data, models, provenance, skip_models
+from music_discovery import benchmark, data, models, provenance, skip_models
 
 
 def _make_df(rows: list[tuple]) -> pl.DataFrame:

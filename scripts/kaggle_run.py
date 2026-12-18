@@ -3,7 +3,7 @@
     uv run python scripts/kaggle_run.py sync
     uv run python scripts/kaggle_run.py run notebooks/01_yambda_diagnostics.ipynb [--gpu] [--no-sync]
 
-Uploads `src/musicbehav` as a private, SHA256-fingerprinted Kaggle dataset (`musicbehav-src`),
+Uploads `src/music_discovery` as a private, SHA256-fingerprinted Kaggle dataset (`musicbehav-src`),
 pushes a lightweight runner kernel with internet enabled (to fetch `yandex/yambda` from Hugging Face),
 executes the notebook with `nbclient`, and downloads the executed `.ipynb` back over the local copy.
 """
@@ -50,7 +50,7 @@ def username() -> str:
 
 def code_hash() -> str:
     h = hashlib.sha256()
-    for f in sorted((ROOT / "src" / "musicbehav").glob("*.py")):
+    for f in sorted((ROOT / "src" / "music_discovery").glob("*.py")):
         h.update(f.name.encode() + f.read_bytes())
     return h.hexdigest()[:12]
 
@@ -59,10 +59,10 @@ def sync_code() -> None:
     stage = BUILD / "code"
     shutil.rmtree(stage, ignore_errors=True)
     stage.mkdir(parents=True)
-    for f in (ROOT / "src" / "musicbehav").glob("*.py"):
+    for f in (ROOT / "src" / "music_discovery").glob("*.py"):
         shutil.copy(f, stage / f.name)
     marker = f"_version_{code_hash()}.txt"
-    (stage / marker).write_text("fingerprint of musicbehav code\n")
+    (stage / marker).write_text("fingerprint of music_discovery code\n")
     ref = f"{username()}/{CODE_DATASET}"
     (stage / "dataset-metadata.json").write_text(
         json.dumps({"title": CODE_DATASET, "id": ref, "licenses": [{"name": "other"}]}, indent=2)
@@ -87,7 +87,7 @@ code = next(p.parent for p in pathlib.Path("/kaggle/input").rglob("skips.py") if
 if not (code / f"_version_{CODE_HASH}.txt").exists():
     found = [p.name for p in code.glob("_version_*")]
     raise SystemExit(f"STALE CODE: expected _version_{CODE_HASH}.txt, mounted {found}. Run `kaggle_run.py sync` and retry.")
-shutil.copytree(code, "/tmp/pkg/musicbehav", dirs_exist_ok=True)
+shutil.copytree(code, "/tmp/pkg/music_discovery", dirs_exist_ok=True)
 os.environ["PYTHONPATH"] = "/tmp/pkg"
 import nbformat
 from nbclient import NotebookClient
@@ -129,8 +129,8 @@ def run(notebook: Path, out: Path, sync: bool, gpu: bool) -> None:
     for c in nb.cells:
         if c.cell_type == "code":
             c.outputs, c.execution_count = [], None
-    extra = nb.metadata.get("musicbehav", {}).get("datasets", [])
-    sources = [f"{user}/{k}" for k in nb.metadata.get("musicbehav", {}).get("kernels", [])]  # outputs of earlier runs
+    extra = nb.metadata.get("music_discovery", {}).get("datasets", [])
+    sources = [f"{user}/{k}" for k in nb.metadata.get("music_discovery", {}).get("kernels", [])]  # outputs of earlier runs
     pins = [f"{p}=={md.version(p)}" for p in PINNED]
     payload = base64.b64encode(nbformat.writes(nb).encode()).decode()
     (stage / "run.py").write_text(f"PINS = {pins!r}\nCODE_HASH = {code_hash()!r}\nNOTEBOOK = {payload!r}\nCELL_TIMEOUT = {11 * 3600}\n" + RUNNER)
@@ -209,11 +209,11 @@ def run(notebook: Path, out: Path, sync: bool, gpu: bool) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("sync", help="upload src/musicbehav as a private Kaggle dataset")
+    sub.add_parser("sync", help="upload src/music_discovery as a private Kaggle dataset")
     r = sub.add_parser("run", help="run a notebook on Kaggle and download the executed copy")
     r.add_argument("notebook", type=Path)
     r.add_argument("--out", type=Path, help="where to save the executed notebook (default: over the input)")
-    r.add_argument("--no-sync", action="store_true", help="skip re-uploading src/musicbehav first")
+    r.add_argument("--no-sync", action="store_true", help="skip re-uploading src/music_discovery first")
     r.add_argument("--gpu", action="store_true", help="request a Kaggle GPU accelerator")
     a = ap.parse_args()
     if a.cmd == "sync":

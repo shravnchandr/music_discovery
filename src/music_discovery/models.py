@@ -258,7 +258,7 @@ class ItemKNN:
                     cmd = [
                         sys.executable,
                         "-c",
-                        "from musicbehav.models import _run_knn_shard_cli; _run_knn_shard_cli()",
+                        "from music_discovery.models import _run_knn_shard_cli; _run_knn_shard_cli()",
                         td,
                         str(w_idx),
                         str(r_lo),

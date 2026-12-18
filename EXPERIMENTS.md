@@ -57,6 +57,10 @@ E06b, and E07's Q3 and Q4, were planned but not run. The users set aside for the
 - **User concentration & `is_organic`:** Top 10% of users produce 35.8% of listens; 42.6% of users emit zero dislikes and top 10% produce 81.2% of all dislikes. `is_organic = 0` covers personalised feed and personalised playlists only (editorial charts and non-personalised surfaces count as `is_organic = 1`).
 - **Uncertainty:** Report **both** event-pooled ratio-of-means (user-clustered bootstrap 95% CI) and **equal-weight per-user / paired within-user** bootstrap 95% CIs (`paired_user_ci`), 1,000 resamples. Primary future outcome is **30-day organic return** (`future_organic_complete`) to avoid recommender self-return bias.
 
+## The package's old name
+
+The package was called `musicbehav` until 18 December 2026, when it was renamed `music_discovery` to match the repository. The code in notebooks was renamed too, but what they printed was not: paths such as `/tmp/pkg/musicbehav/` in outputs come from the old name. The Kaggle code dataset (`musicbehav-src`) and runs (`musicbehav-NN-…`) keep the old name, so later notebooks can still find earlier runs. The code fingerprints in the log were taken before the rename.
+
 ## Commit codes in older notebooks
 
 The commit codes changed in December 2026, when an email address was removed from the history before publishing. Dates, files and messages stayed the same. The log uses the new codes. Notebooks 06 to 10 and a comment in `skip_models.py` keep the old ones, as they were when the notebooks ran:

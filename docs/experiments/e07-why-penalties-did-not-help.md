@@ -64,7 +64,7 @@
 *The half-gap, 10%, 0.005 and 1% cutoffs are judgement calls fixed here in advance.*
 
 ### E07 Q1 Implementation Details (Pinned Before the Notebook 10 Run)
-- **Code:** `musicbehav.returns` runs E02's own functions unchanged on shards of complete users. The last anchor time comes from the whole truncated log, not from each shard.
+- **Code:** `music_discovery.returns` runs E02's own functions unchanged on shards of complete users. The last anchor time comes from the whole truncated log, not from each shard.
 - **Gate:** the same code must first reproduce E02 Test A on the 50M users (event and paired-user counts exactly; per-user rates and gaps to the published two decimals). If it does not, the notebook stops before touching the new users.
 - **Source difference:** organic minus recommended skip effect as a gap, log ratio and log odds ratio, per familiarity level and for the change from unseen to 10+, over the same users. A difference is claimed only if all three 95% CIs exclude zero in the same direction.
 - **Gate correction (before any Notebook 10 run):** the gate above could not have passed, because E02's table came from `prepare_listens` before its sort-order fix (notebook 02 ran code `6189d53`). It now compares with E03's re-run of Test A, which ran the corrected code (`f5a352e`, confirmed by the code hash in its Kaggle script). Paired-user counts must match E03 exactly, and rates and gaps to two decimals. E03 did not save per-cell event counts, so skip and completion totals per source are checked instead (exactly; 34,233,695 events in all): the fix moves tied plays between familiarity levels but cannot change these totals. On a real 368-user sample the Q1 code and `f5a352e` give identical tables. The tolerance is unchanged, and this affects only the check on the 50M users, not Q1's method or pass criteria.
@@ -161,7 +161,7 @@
 - **2a (the skipped track itself):** no firm prediction.
 
 ### E07 Q2 Matching Details (Pinned Before the Notebook 12 Run; Outcomes Hidden)
-The design is as registered. These are the choices it left open. `musicbehav.matching` drops every event from T0 onwards on loading and contains no outcome code; a test confirms that changing later events changes nothing.
+The design is as registered. These are the choices it left open. `music_discovery.matching` drops every event from T0 onwards on loading and contains no outcome code; a test confirms that changing later events changes nothing.
 - **Groups:** "heard" means any listen, including 0% plays. A 2a track's first logged listen, in file order within ties, must be the `1–49%` skip. "Completed plays" in the second 2b comparison come from the same source as the skips. Its sample of up to 50 tracks is drawn after the overlap is removed.
 - **Model:** similarities are refitted on all users' completions before T0, as in E06a; only the estimates leave out the 50M users. Tied scores share their average rank.
 - **Listeners:** distinct users with a play of at least 1% in the 28 days before T0. For 2a tracks the user's own skip is subtracted, because unheard controls cannot include the user.

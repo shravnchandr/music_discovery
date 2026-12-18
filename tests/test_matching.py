@@ -2,7 +2,7 @@ import numpy as np
 import polars as pl
 import pytest
 
-from musicbehav import data, matching, models
+from music_discovery import data, matching, models
 
 DAY = 86400
 

@@ -1,7 +1,7 @@
 import numpy as np
 import polars as pl
 
-from musicbehav import data, returns, skips
+from music_discovery import data, returns, skips
 
 DAY = 86400
 

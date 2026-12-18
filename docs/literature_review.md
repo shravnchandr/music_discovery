@@ -7,7 +7,7 @@
 >
 > For how the final result compares with earlier studies, see [related_work.md](related_work.md).
 
-Compiled 2026-12-14 for the `musicbehav` project (Yambda-50M). Two parts:
+Compiled 2026-12-14 for the `music_discovery` project (Yambda-50M). Two parts:
 
 - **Part 1 — Skip meaning, satiation, organic vs algorithmic listening, Yambda follow-ups, methodological pitfalls.** Positions E02–E03 against prior work, gives a novelty gap analysis, E05 baselines, second datasets and venues.
 - **Part 2 — Broader behavioural modelling approaches** (listening intent, point-process/survival/ACT-R models, causal effects of exposure, discovery). Proposes 16 testable experiments and a prioritised roadmap.

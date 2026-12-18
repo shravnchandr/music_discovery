@@ -5,7 +5,7 @@ import polars as pl
 import pytest
 from test_matching import result, world  # noqa: F401
 
-from musicbehav import matching, outcomes
+from music_discovery import matching, outcomes
 
 DAY = 86400
 

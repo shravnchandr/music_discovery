@@ -3,7 +3,7 @@ import polars as pl
 import pytest
 import scipy.sparse as sp
 
-from musicbehav import data, discovery, fresh, gpu_models, models
+from music_discovery import data, discovery, fresh, gpu_models, models
 
 DAY = 86400
 T0 = 100 * DAY

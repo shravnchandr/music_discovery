@@ -4,7 +4,7 @@ import numpy as np
 import polars as pl
 import pytest
 
-from musicbehav import data, discovery
+from music_discovery import data, discovery
 
 DAY = 86400
 COLS = ["uid", "item_id", "timestamp", "is_organic", "played_ratio_pct", "event_type"]

@@ -1,9 +1,9 @@
 # CLAUDE.md
 
-`musicbehav`: what skips say about the music people come to love, and how smaller artists can be heard more,
+`music_discovery`: what skips say about the music people come to love, and how smaller artists can be heard more,
 studied on the Yambda logs (Yandex Music). The project began with skips and repeat listening (E01–E07) and moved
 to loved discoveries (E08), whose final test is done; its final-test users are used up. Python 3.12 with `uv`;
-package in `src/musicbehav/`, numbered notebooks in `notebooks/`. `EXPERIMENTS.md` has the summary table and
+package in `src/music_discovery/`, numbered notebooks in `notebooks/`. `EXPERIMENTS.md` has the summary table and
 standard setup; full entries are in `docs/experiments/`.
 
 ## North star

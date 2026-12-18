@@ -1,7 +1,7 @@
 import numpy as np
 import scipy.sparse as sp
 
-from musicbehav import benchmark, data, gpu_models, models
+from music_discovery import benchmark, data, gpu_models, models
 
 
 def test_torch_als_matches_cpu_als_identically():

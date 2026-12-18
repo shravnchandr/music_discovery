@@ -1,7 +1,7 @@
 import numpy as np
 import polars as pl
 
-from musicbehav import benchmark, data, metric_test, models, skip_models
+from music_discovery import benchmark, data, metric_test, models, skip_models
 
 
 def _setup():

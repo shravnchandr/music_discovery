@@ -2,8 +2,8 @@ import numpy as np
 import scipy.sparse as sp
 import torch
 
-from musicbehav import audio_search as au
-from musicbehav import gpu_models
+from music_discovery import audio_search as au
+from music_discovery import gpu_models
 
 
 def _unit(x):

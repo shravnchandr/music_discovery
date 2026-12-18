@@ -1,6 +1,6 @@
 """PyTorch GPU-accelerated Implicit ALS / WRMF-NR and GPU batched top-k scoring.
 
-Designed to match `musicbehav.models.ALS` identically when `X_neg=None`, and to extend cleanly
+Designed to match `music_discovery.models.ALS` identically when `X_neg=None`, and to extend cleanly
 to Wen et al. (2019) WRMF-NR (`p = 0, c = 1 + w_neg` with `w_neg >= 0`, strictly positive
 semi-definite normal equations — never negative confidence).
 """

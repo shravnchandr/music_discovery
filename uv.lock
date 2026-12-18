@@ -1484,7 +1484,7 @@ wheels = [
 ]
 
 [[package]]
-name = "music-research"
+name = "music-discovery"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [

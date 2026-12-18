@@ -3,8 +3,8 @@ import polars as pl
 import pytest
 import scipy.sparse as sp
 
-from musicbehav import artist_lists as al
-from musicbehav import data, discovery
+from music_discovery import artist_lists as al
+from music_discovery import data, discovery
 
 T0 = 100 * 86400
 

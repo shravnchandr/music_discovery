@@ -2,7 +2,7 @@ import numpy as np
 import polars as pl
 import scipy.sparse as sp
 
-from musicbehav import benchmark, data, models
+from music_discovery import benchmark, data, models
 
 
 def test_temporal_split_buffer_and_unseen_isolation():
