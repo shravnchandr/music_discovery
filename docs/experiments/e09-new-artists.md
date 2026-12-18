@@ -79,20 +79,20 @@ Measure: per-user Recall@20 among hidden artists, with 95% user-level bootstrap 
 
 **Run:** code `d79ab1ff485a`, 32 minutes, one run, no errors. Of 313,627 eligible artists, 78,290 were hidden: 39,104 tuning and 39,186 test. Most are tiny: 68,844 had under 5 listeners. Hiding removed 13,948 of the 60,801 artists the models could suggest. **Test: 9,390 loved discoveries of hidden artists, by 7,784 users.** Only 2,717 of the 39,186 test artists had any.
 
-**Chosen on tuning artists.** Raw audio: 5 hashed tracks, no correction (3.76%). Ridge: penalty 1, unweighted, learned from smaller artists, as they come (4.13%). Ridge beat raw audio, so the network was tried, and it did better at unit length (4.77%). **The network went to the test.** Ridge alone was not scored on test artists.
+**Chosen on tuning artists.** Raw audio: 5 hashed tracks, no correction (3.76%). Ridge: penalty 1, unweighted, learned from smaller artists, as they come (4.13%). Ridge beat raw audio, so the network was tried, and it did better at unit length (4.77%). **The small network went to the test, so from here on "sound to taste" means that network, not ridge.** Ridge was not scored on test artists.
 
 | Recall@20 among test artists [95% CI] | All | Under 5 | 5–99 | 100–722 |
 |---|---|---|---|---|
 | Random | 0.05% | 0.00% | 0.09% | 0.05% |
 | *Popular (true size, reference)* | 2.85% [2.53, 3.19] | 0.00% | 0.00% | 4.33% |
 | Raw audio | 3.04% [2.67, 3.42] | 2.91% [1.69, 4.28] | 4.67% [3.80, 5.52] | 2.46% |
-| **Sound to taste** | **4.25%** [3.83, 4.70] | 2.04% [1.01, 3.25] | **5.59%** [4.66, 6.52] | 3.94% |
+| **Sound to taste (small network)** | **4.25%** [3.83, 4.70] | 2.04% [1.01, 3.25] | **5.59%** [4.66, 6.52] | 3.94% |
 | *Artist ALS, full history (reference)* | 28.38% [27.37, 29.29] | 0.00% | 3.12% [2.44, 3.82] | 41.08% |
 | *Artist KNN, full history (reference)* | 21.36% [20.45, 22.30] | 1.58% | 11.73% [10.48, 12.99] | 27.03% |
 
 Group sizes: 648, 2,518 and 6,224 loved discoveries.
 
-**Decision 1: sound to taste beats raw audio.** +1.21pp [+0.67, +1.76], **+39.8% [+20.3, +63.6]**, over the 10% bar. It also beats a guess by size that knows each artist's true size (popular).
+**Decision 1: sound to taste (the small network) beats raw audio.** +1.21pp [+0.67, +1.76], **+39.8% [+20.3, +63.6]**, over the 10% bar. It also beats a guess by size that knows each artist's true size (popular).
 
 **Decision 2 (described): no gain for artists under 5 listeners.** −30.0% [−67.7, +36.1], from 648 discoveries. The interval is wide, but it gives no sign that learning from listening data helps the newest artists more than plain similarity does. For 5–99 listeners: +19.8% [−2.6, +49.0]. Most of the gain is for 100–722 listeners: +59.9% [+32.4, +95.7].
 
@@ -123,4 +123,4 @@ Group sizes: 648, 2,518 and 6,224 loved discoveries.
 - Size is from 28 days, so "under 5 listeners" includes artists the references could score.
 - A loved discovery still needs Yandex to have shown the artist to someone first.
 
-**What can be claimed:** on this log, learning from other artists which sounds each listener likes finds 40% more future loved discoveries among artists with no plays than plain audio similarity does. That is still about one seventh of what listening data finds, and no better than similarity for artists with under 5 listeners.
+**What can be claimed:** on this log, a small network that learns from other artists which sounds each listener likes finds 40% more future loved discoveries among artists with no plays than plain audio similarity does. That is still about one seventh of what listening data finds, and no better than similarity for artists with under 5 listeners.

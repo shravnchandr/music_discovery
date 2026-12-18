@@ -39,7 +39,7 @@ In a later, exploratory check on other listeners, I compared the model with simp
 
 The project began with a different question: what does a skip mean, and how does repeat listening change over time? Skipped songs were returned to less often than finished ones, so the obvious step was to penalise them. That failed. Looking into why showed that skipped songs do better than similar songs the listener has never heard, and that led to the discovery work.
 
-A later follow-up asked whether an artist's sound alone could find listeners before anyone has played them. It helped a little, but found about a seventh of what listening data finds, and nothing extra for the very newest artists ([E09](docs/experiments/e09-new-artists.md)).
+A later follow-up asked whether an artist's sound alone could find listeners before anyone has played them. A small network that learns which sounds each listener likes helped a little, but found about a seventh of what listening data finds, and nothing extra for the very newest artists ([E09](docs/experiments/e09-new-artists.md)).
 
 The earlier code and notebooks are kept because the result builds on them. **[EXPERIMENTS.md](EXPERIMENTS.md) summarises every experiment, including the ones that failed.** [Related work](docs/related_work.md) covers what others had already shown.
 
