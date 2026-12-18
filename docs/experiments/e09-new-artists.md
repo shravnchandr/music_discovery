@@ -50,6 +50,12 @@ Scaling all predictions to one fixed length cannot change a ranking of hidden ar
 
 **A bigger model only if ridge earns it.** If on tuning artists the best ridge version does not beat raw audio, no larger model is tried, and the test compares ridge with raw audio as planned. If it does, one small two-layer network may be tried on tuning artists, and only the better of the two goes to the test.
 
+### Implementation Details (Pinned Before the Notebook 25 Run, After a Test on Made-Up Data Only)
+- **The two-layer network, if tried:** 256 hidden units, learning from all visible artists the model can suggest, weighted by log(1 + users who completed them), with early stopping on a tenth of them chosen by hash. As they come or unit length, whichever is better on tuning artists.
+- **The references can score some artists under 5 listeners.** Size counts listeners in the 28 days before the date, while a model can suggest any artist that 5 or more users ever completed. Their figures for that group cover only such artists.
+- **In the competing lists,** visible smaller artists are scored by Artist ALS fitted without hidden plays, and only test artists are added. The full-history reference ranks all smaller artists, including both halves of the hidden ones. The two are described side by side, not compared.
+- An artist's tracks for the hashed audio version are the 5 with the lowest hash of the track ID (seed 20261220).
+
 ### Decisions (on test artists, once)
 Measure: per-user Recall@20 among hidden artists, with 95% user-level bootstrap intervals.
 
