@@ -11,6 +11,7 @@ This page has a summary of each result and the standard setup. The full entries,
 | [E07](docs/experiments/e07-why-penalties-did-not-help.md) | Why the penalties didn't help |
 | [E08](docs/experiments/e08-loved-discoveries.md) | Loved discoveries and smaller artists, up to the final test |
 | [E09](docs/experiments/e09-new-artists.md) | Brand-new artists: finding listeners from sound alone |
+| [E10](docs/experiments/e10-mixing-new-artists.md) | Mixing new artists with known ones: one score scale or fixed places |
 
 The log was one file until December 2026, so notebooks, code and older commits that mention an entry in `EXPERIMENTS.md` mean the entry of the same name in these files. The entries were moved without changes, apart from the commit codes below.
 
@@ -41,6 +42,7 @@ The log was one file until December 2026, so notebooks, code and older commits t
 | **E08 step 7 · Final test** | 23 | **38% more than the mix, and 2.5 times as many by smaller artists** (58% more without the model's boost for them). Knowing how an artist was skipped helps | **Pre-registered, run once** |
 | E08 step 8 · A fairer mix | 24 | Against mixes that give smaller artists a similar share of places, the model still finds roughly 40–90% more by them | Exploratory |
 | E09 · Brand-new artists | 25 | A small network that learns which sounds each listener likes beats plain audio similarity by 40% for artists with no plays, but finds about a seventh of what listening data does, and nothing extra for artists under 5 listeners | Pre-registered, test artists scored once |
+| E10 · Mixing new artists | 26 | Planned: at the same share of places, does one score scale beat fixed places for artists the models cannot suggest? | Exploratory, planned before the run |
 
 E06b, and E07's Q3 and Q4, were planned but not run. The users set aside for the final test have now been used, so any later idea needs other data for a fresh test.
 
